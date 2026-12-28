@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { loadConfig, saveConfig, cubeadeDir, daemonInfoPath } from '../core/config.js';
 
-const VERSION = '0.2.6';
+const VERSION = '0.2.7';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 function baseUrl(): string {

@@ -207,12 +207,12 @@ Linux 构建需安装 `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev p
   - Linux（`ubuntu-latest`）：`.deb` / `.AppImage`
 
 ```bash
-git tag v0.2.6 && git push origin v0.2.0
+git tag v0.2.7 && git push origin v0.2.0
 ```
 
 ## 安全说明
 
-- **界面免 Key**：打开 Web 控制台 / 桌面 App 时，daemon 会给浏览器下发一个仅本进程有效的 HttpOnly 会话 Cookie（`cubeade_ui`），界面内的 API 请求、noVNC iframe 与 WebSocket 自动通过，人不需要输入 Key。
+- **界面免 Key**：打开 Web 控制台 / 桌面 App 时，daemon 会给浏览器下发一个 HttpOnly 会话 Cookie（`cubeade_ui`，密钥持久化在 `~/.cubeade/ui-session.key`，0600 权限，daemon / App 重启后不失效），界面内的 API 请求、noVNC iframe 与 WebSocket 自动通过，人不需要输入 Key。
 - **Agent 需要 Key**：本地 Agent / CLI / curl 等没有该 Cookie 的请求，一旦创建过 API Key，就必须携带 `X-CubeADE-Key` / `Authorization: Bearer` / `?key=`，否则 401。在「智能」页创建 Key 后 `export CUBEADE_KEY=cba_…`。
 - 守护进程仅监听 `127.0.0.1`，不要把端口转发到公网。
 - `trafficAccessToken` 只随创建响应返回一次，CubeADE 会保存在本机 `state.json` 并在代理中自动注入；如需轮换请重建沙箱。

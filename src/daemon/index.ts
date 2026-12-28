@@ -415,7 +415,26 @@ export function startDaemon(opts?: { port?: number; config?: CubeadeConfig }): {
   // A random per-process secret given to the human's browser when it loads the UI page.
   // Requests carrying this cookie (UI fetches, iframe assets, WebSocket) are authorized
   // without an API key; local Agents / CLI still need CUBEADE_KEY (no cookie).
-  const uiSessionSecret = crypto.randomBytes(24).toString('hex');
+  // Persist the UI session secret so the browser's HttpOnly session cookie stays
+  // valid across daemon / app restarts (otherwise every restart pops up the API-key
+  // modal and breaks open terminals with 401).
+  const uiSessionSecret = (() => {
+    const file = path.join(cubeadeDir(), 'ui-session.key');
+    try {
+      const cur = fs.readFileSync(file, 'utf8').trim();
+      if (/^[0-9a-f]{32,128}$/.test(cur)) return cur;
+    } catch {
+      /* create below */
+    }
+    const sec = crypto.randomBytes(24).toString('hex');
+    try {
+      fs.mkdirSync(cubeadeDir(), { recursive: true });
+      fs.writeFileSync(file, sec, { mode: 0o600 });
+    } catch {
+      /* best-effort persistence */
+    }
+    return sec;
+  })();
 
   async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
     const method = req.method || 'GET';
