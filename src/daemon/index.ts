@@ -3,6 +3,7 @@ import https from 'node:https';
 import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -411,6 +412,10 @@ export function startDaemon(opts?: { port?: number; config?: CubeadeConfig }): {
   const policy = new PolicyEngine(runtime);
   const wss = new WebSocketServer({ noServer: true });
   const port = opts?.port ?? config.daemonPort;
+  // A random per-process secret given to the human's browser when it loads the UI page.
+  // Requests carrying this cookie (UI fetches, iframe assets, WebSocket) are authorized
+  // without an API key; local Agents / CLI still need CUBEADE_KEY (no cookie).
+  const uiSessionSecret = crypto.randomBytes(24).toString('hex');
 
   async function handleApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
     const method = req.method || 'GET';
@@ -727,6 +732,11 @@ export function startDaemon(opts?: { port?: number; config?: CubeadeConfig }): {
       res.writeHead(403);
       return void res.end('Forbidden');
     }
+    const isHtml = file.endsWith('index.html');
+    const htmlHeaders: Record<string, string> = {
+      'content-type': MIME['.html'],
+      'set-cookie': `${UI_SESSION_COOKIE}=${uiSessionSecret}; Path=/; HttpOnly; SameSite=Strict`,
+    };
     fs.readFile(file, (err, data) => {
       if (err) {
         // SPA fallback
@@ -735,19 +745,32 @@ export function startDaemon(opts?: { port?: number; config?: CubeadeConfig }): {
             res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
             return void res.end('CubeADE web UI is not built yet. Run `npm run build` in the cubeade repo.');
           }
-          res.writeHead(200, { 'content-type': MIME['.html'] });
+          res.writeHead(200, htmlHeaders);
           res.end(html);
         });
         return;
+      }
+      if (isHtml) {
+        res.writeHead(200, htmlHeaders);
+        return void res.end(data);
       }
       res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
       res.end(data);
     });
   }
 
-function cookieKey(req: http.IncomingMessage): string {
-  const m = /(?:^|;\s*)cubeade_key=([^;]+)/.exec(String(req.headers.cookie || ''));
+function cookieValue(req: http.IncomingMessage, name: string): string {
+  const m = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(String(req.headers.cookie || ''));
   return m ? decodeURIComponent(m[1]) : '';
+}
+function cookieKey(req: http.IncomingMessage): string {
+  return cookieValue(req, 'cubeade_key');
+}
+/** Per-process session secret handed to the web UI (the human's browser) on page load. */
+const UI_SESSION_COOKIE = 'cubeade_ui';
+function uiSessionFor(req: http.IncomingMessage, secret: string): boolean {
+  const v = cookieValue(req, UI_SESSION_COOKIE);
+  return !!v && v === secret;
 }
 
 function providedApiKey(req: http.IncomingMessage, url: URL): string {
@@ -759,7 +782,7 @@ function providedApiKey(req: http.IncomingMessage, url: URL): string {
     // API key enforcement: once keys exist, every API / proxy / websocket request must present one.
     const providedKey = providedApiKey(req, url);
     const isStatic = !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/p/');
-    if (!isStatic && !verifyKey(providedKey)) {
+    if (!isStatic && !uiSessionFor(req, uiSessionSecret) && !verifyKey(providedKey)) {
       return sendJson(res, 401, { error: 'Unauthorized: a valid CubeADE API key is required (X-CubeADE-Key or Authorization: Bearer). Open Settings → Access keys to create one.' });
     }
     try {
@@ -840,7 +863,7 @@ function providedApiKey(req: http.IncomingMessage, url: URL): string {
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
     const providedKey = providedApiKey(req, url);
-    if (!verifyKey(providedKey)) {
+    if (!uiSessionFor(req, uiSessionSecret) && !verifyKey(providedKey)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;

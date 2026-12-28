@@ -27,5 +27,14 @@ execSync('npm ci --omit=dev --no-audit --no-fund --ignore-scripts', {
 fs.cpSync(path.join(tmp, 'node_modules'), path.join(stage, 'node_modules'), { recursive: true });
 fs.rmSync(tmp, { recursive: true, force: true });
 
-const size = execSync(`du -sh "${stage}"`).toString().split('\t')[0].trim();
-console.log(`[prepare-desktop] staged ${stage} (${size})`);
+function dirSize(dir) {
+  let total = 0;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) total += dirSize(p);
+    else if (e.isFile()) total += fs.statSync(p).size;
+  }
+  return total;
+}
+const sizeMB = (dirSize(stage) / 1024 / 1024).toFixed(1);
+console.log(`[prepare-desktop] staged ${stage} (${sizeMB}M)`);

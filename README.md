@@ -192,7 +192,11 @@ Linux 构建需安装 `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev p
 ## CI / CD
 
 - **`.github/workflows/ci.yml`**：push / PR 时在 macOS + Ubuntu 上执行 `npm ci`、`npm run build`、CLI 冒烟测试、Tauri 打包检查
-- **`.github/workflows/release.yml`**：推送 `v*` tag（或手动触发）时，在 macOS / Ubuntu 构建 `.app`、`.dmg`、`.deb`、`.AppImage` 并发布到 GitHub Release，同时附带 CLI npm tarball
+- **`.github/workflows/release.yml`**：推送 `v*` tag（或手动触发）时，在四个平台并行构建并发布到 GitHub Release，同时附带 CLI npm tarball：
+  - macOS（Apple Silicon，`macos-latest`）：`.dmg` / `.app`
+  - macOS（Intel，`macos-15-intel`）：`.dmg` / `.app`
+  - Windows（`windows-latest`）：NSIS `.exe` 安装包与 `.msi`
+  - Linux（`ubuntu-latest`）：`.deb` / `.AppImage`
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
@@ -200,7 +204,9 @@ git tag v0.2.0 && git push origin v0.2.0
 
 ## 安全说明
 
-- 守护进程仅监听 `127.0.0.1`；一旦创建 API Key，所有 `/api/`、`/p/`、`/ws/terminal` 请求都需要 `X-CubeADE-Key` / `Authorization: Bearer` / `?key=`，否则 401。不要把端口转发到公网。
+- **界面免 Key**：打开 Web 控制台 / 桌面 App 时，daemon 会给浏览器下发一个仅本进程有效的 HttpOnly 会话 Cookie（`cubeade_ui`），界面内的 API 请求、noVNC iframe 与 WebSocket 自动通过，人不需要输入 Key。
+- **Agent 需要 Key**：本地 Agent / CLI / curl 等没有该 Cookie 的请求，一旦创建过 API Key，就必须携带 `X-CubeADE-Key` / `Authorization: Bearer` / `?key=`，否则 401。在「智能」页创建 Key 后 `export CUBEADE_KEY=cba_…`。
+- 守护进程仅监听 `127.0.0.1`，不要把端口转发到公网。
 - `trafficAccessToken` 只随创建响应返回一次，CubeADE 会保存在本机 `state.json` 并在代理中自动注入；如需轮换请重建沙箱。
 - `agentEnv` 会在创建时注入沙箱，请只放愿意交给沙箱的凭证。
 - mock 模式没有隔离，仅用于体验。

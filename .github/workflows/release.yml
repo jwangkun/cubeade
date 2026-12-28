@@ -14,9 +14,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: macos-15-intel
+            bundles: app,dmg
+            label: macOS-Intel
           - os: macos-latest
             bundles: app,dmg
-            label: macOS
+            label: macOS-AppleSilicon
+          - os: windows-latest
+            bundles: nsis,msi
+            label: Windows
           - os: ubuntu-latest
             bundles: deb,appimage
             label: Linux
@@ -71,6 +77,8 @@ jobs:
           path: |
             src-tauri/target/release/bundle/macos/*.dmg
             src-tauri/target/release/bundle/macos/*.app
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: warn

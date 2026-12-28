@@ -58,12 +58,18 @@ fn daemon_outdated() -> bool {
     }
 }
 
+fn home_dir() -> String {
+    std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_default()
+}
+
 /// Kill the daemon started by an older app/CLI build so the new one can respawn.
 fn kill_stale_daemon() {
-    let home = match std::env::var("HOME") {
-        Ok(h) => h,
-        Err(_) => return,
-    };
+    let home = home_dir();
+    if home.is_empty() {
+        return;
+    }
     let info = match fs::read_to_string(format!("{home}/.cubeade/daemon.json")) {
         Ok(t) => t,
         Err(_) => return,
@@ -75,27 +81,38 @@ fn kill_stale_daemon() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
     if pid > 1 {
-        let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).output();
+        #[cfg(unix)]
+        {
+            let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).output();
+        }
+        #[cfg(windows)]
+        {
+            let _ = Command::new("taskkill")
+                .args(["/PID", &pid.to_string(), "/F"])
+                .output();
+        }
     }
 }
 
 fn find_node() -> Option<PathBuf> {
+    let exe = if cfg!(windows) { "node.exe" } else { "node" };
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(p) = option_env!("CUBEADE_NODE") {
         candidates.push(PathBuf::from(p));
     }
     if let Ok(path) = std::env::var("PATH") {
-        for dir in path.split(':') {
-            candidates.push(PathBuf::from(dir).join("node"));
+        for dir in std::env::split_paths(&path) {
+            candidates.push(dir.join(exe));
         }
     }
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = home_dir();
     for p in [
-        format!("{home}/.local/bin/node"),
-        format!("{home}/.hermes/node/bin/node"),
-        "/opt/homebrew/bin/node".to_string(),
-        "/usr/local/bin/node".to_string(),
-        "/usr/bin/node".to_string(),
+        format!("{home}/.local/bin/{exe}"),
+        format!("{home}/.hermes/node/bin/{exe}"),
+        format!("/opt/homebrew/bin/{exe}"),
+        format!("/usr/local/bin/{exe}"),
+        format!("/usr/bin/{exe}"),
+        format!("C:/Program Files/nodejs/{exe}"),
     ] {
         candidates.push(PathBuf::from(p));
     }
@@ -127,7 +144,7 @@ fn spawn_daemon(node: PathBuf, cli: PathBuf) {
         .and_then(|p| p.parent())
         .and_then(|p| p.parent())
         .map(|p| p.to_path_buf());
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = home_dir();
     let log_dir = PathBuf::from(&home).join(".cubeade");
     let _ = fs::create_dir_all(&log_dir);
     let log = fs::OpenOptions::new()
@@ -160,6 +177,12 @@ fn spawn_daemon(node: PathBuf, cli: PathBuf) {
                 Ok(())
             });
         }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let _ = cmd.spawn();
 }
