@@ -56,6 +56,7 @@ CubeADE 是参照 [InstaADE / instabox](https://www.instabox.ai/) 的产品形�
 | 模板 | 模板列表与详情、**设置/清除别名**、**从 OCI 镜像构建模板**（支持 maxCpu / maxMemory 热插拔上限） |
 | 可观测 | CPU / 内存 / 磁盘 / 负载 / 运行时长 / Agent 进程、**CubeShim 事件日志**（tail + 游标分页）、端口暴露与访问 URL |
 | Agent 集成 | 「智能」页全局集群提示词 + API Key 管理；每个沙箱 Intelligence 页单沙箱接入提示词 |
+| 界面 | **中文 / English 实时切换**、侧边栏文字标签、绝对 / 相对时间显示，统一在「设置 → 通用」里调整（保存在当前浏览器，立即生效） |
 
 ## 快速开始
 
@@ -199,7 +200,7 @@ Linux 构建需安装 `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev p
   - Linux（`ubuntu-latest`）：`.deb` / `.AppImage`
 
 ```bash
-git tag v0.2.1 && git push origin v0.2.0
+git tag v0.2.2 && git push origin v0.2.0
 ```
 
 ## 安全说明

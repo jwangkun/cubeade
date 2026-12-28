@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { getStoredKey, type AgentItem, type Sandbox } from './api';
+import { useI18n } from './i18n';
 
 export default function TerminalSheet(props: {
   sandbox: Sandbox;
@@ -13,6 +14,7 @@ export default function TerminalSheet(props: {
   reconnectSignal?: number;
 }) {
   const { sandbox: sb, agents } = props;
+  const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -132,7 +134,7 @@ export default function TerminalSheet(props: {
     };
     ws.onerror = () => {
       setStatus('error');
-      setError('无法连接到本地守护进程的终端通道');
+      setError(t('无法连接到本地守护进程的终端通道', 'Cannot connect to the local daemon terminal channel'));
     };
     return () => {
       if (wsRef.current === ws) wsRef.current = null;
@@ -164,7 +166,7 @@ export default function TerminalSheet(props: {
             {agents.map((a) => (
               <option key={a.id} value={a.id}>{a.label}</option>
             ))}
-            <option value="custom">自定义</option>
+            <option value="custom">{t('自定义', 'Custom')}</option>
           </select>
           <input
             className="term-cwd-input mono"
@@ -175,7 +177,7 @@ export default function TerminalSheet(props: {
           />
           <span className="spacer" />
           <span className={`term-status ${status}`}>
-            {status === 'connected' ? 'connected' : status === 'connecting' ? 'connecting…' : status === 'closed' ? 'closed' : status === 'error' ? 'error' : ''}
+            {status === 'connected' ? t('已连接', 'connected') : status === 'connecting' ? t('连接中…', 'connecting…') : status === 'closed' ? t('已断开', 'closed') : status === 'error' ? t('连接失败', 'error') : ''}
           </span>
           <button className="term-mini-btn" onClick={interrupt} disabled={status !== 'connected'} title="Ctrl+C">
             Ctrl+C
@@ -187,10 +189,10 @@ export default function TerminalSheet(props: {
             {!running && (
               <div className="term-overlay">
                 <div className="term-overlay-card">
-                  <div className="term-overlay-title">沙箱当前{sb.state === 'paused' ? '已暂停' : sb.state === 'creating' ? '创建中' : '未运行'}</div>
-                  <p>恢复运行后即可打开终端，沙箱内的进程与文件会保留。</p>
+                  <div className="term-overlay-title">{t(`沙箱当前${sb.state === 'paused' ? '已暂停' : sb.state === 'creating' ? '创建中' : '未运行'}`, sb.state === 'paused' ? 'Sandbox is paused' : sb.state === 'creating' ? 'Sandbox is being created' : 'Sandbox is not running')}</div>
+                  <p>{t('恢复运行后即可打开终端，沙箱内的进程与文件会保留。', 'Resume the sandbox to open a terminal; processes and files inside are preserved.')}</p>
                   {sb.state !== 'creating' && (
-                    <button className="btn primary" onClick={props.onResume}>Resume sandbox</button>
+                    <button className="btn primary" onClick={props.onResume}>{t('恢复沙箱运行', 'Resume sandbox')}</button>
                   )}
                 </div>
               </div>
@@ -198,9 +200,9 @@ export default function TerminalSheet(props: {
             {running && status === 'error' && error && (
               <div className="term-overlay">
                 <div className="term-overlay-card">
-                  <div className="term-overlay-title err">终端连接失败</div>
+                  <div className="term-overlay-title err">{t('终端连接失败', 'Terminal connection failed')}</div>
                   <p>{error}</p>
-                  <button className="btn" onClick={() => setNonce((n) => n + 1)}>重试</button>
+                  <button className="btn" onClick={() => setNonce((n) => n + 1)}>{t('重试', 'Retry')}</button>
                 </div>
               </div>
             )}
@@ -220,14 +222,14 @@ export default function TerminalSheet(props: {
             </button>
           ))}
           <button className={`seg-btn ${agentId === 'custom' ? 'active' : ''}`} onClick={() => setAgentId('custom')} disabled={!running}>
-            自定义
+            {t('自定义', 'Custom')}
           </button>
         </div>
         {agentId === 'custom' && (
           <input
             className="input small"
             style={{ width: 170 }}
-            placeholder="命令，如 python3 -i"
+            placeholder={t('命令，如 python3 -i', 'Command, e.g. python3 -i')}
             value={custom}
             onChange={(e) => setCustom(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && setNonce((n) => n + 1)}
@@ -243,13 +245,13 @@ export default function TerminalSheet(props: {
         />
         <span className="spacer" />
         <span className={`term-status ${status}`}>
-          {status === 'connected' ? '已连接' : status === 'connecting' ? '连接中…' : status === 'closed' ? '已断开' : status === 'error' ? '连接失败' : ''}
+          {status === 'connected' ? t('已连接', 'Connected') : status === 'connecting' ? t('连接中…', 'Connecting…') : status === 'closed' ? t('已断开', 'Disconnected') : status === 'error' ? t('连接失败', 'Failed') : ''}
         </span>
         <button className="btn small" onClick={interrupt} disabled={status !== 'connected'} title="Ctrl+C">
           Ctrl+C
         </button>
         <button className="btn small" onClick={() => setNonce((n) => n + 1)} disabled={!running}>
-          重连
+          {t('重连', 'Reconnect')}
         </button>
       </div>
 
@@ -259,11 +261,11 @@ export default function TerminalSheet(props: {
           {!running && (
             <div className="term-overlay">
               <div className="term-overlay-card">
-                <div className="term-overlay-title">沙箱当前{sb.state === 'paused' ? '已暂停' : sb.state === 'creating' ? '创建中' : '未运行'}</div>
-                <p>恢复运行后即可打开终端，沙箱内的进程与文件会保留。</p>
+                <div className="term-overlay-title">{t(`沙箱当前${sb.state === 'paused' ? '已暂停' : sb.state === 'creating' ? '创建中' : '未运行'}`, sb.state === 'paused' ? 'Sandbox is paused' : sb.state === 'creating' ? 'Sandbox is being created' : 'Sandbox is not running')}</div>
+                <p>{t('恢复运行后即可打开终端，沙箱内的进程与文件会保留。', 'Resume the sandbox to open a terminal; processes and files inside are preserved.')}</p>
                 {sb.state !== 'creating' && (
                   <button className="btn primary" onClick={props.onResume}>
-                    Resume sandbox
+                    {t('恢复沙箱运行', 'Resume sandbox')}
                   </button>
                 )}
               </div>
@@ -272,10 +274,10 @@ export default function TerminalSheet(props: {
           {running && status === 'error' && error && (
             <div className="term-overlay">
               <div className="term-overlay-card">
-                <div className="term-overlay-title err">终端连接失败</div>
+                <div className="term-overlay-title err">{t('终端连接失败', 'Terminal connection failed')}</div>
                 <p>{error}</p>
                 <button className="btn" onClick={() => setNonce((n) => n + 1)}>
-                  重试
+                  {t('重试', 'Retry')}
                 </button>
               </div>
             </div>

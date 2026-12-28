@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, fmtBytes, type Sandbox } from './api';
 import type { ToastFn } from './App';
+import { useI18n } from './i18n';
 import { IconRefresh } from './ui';
 
 interface AgentProcess {
@@ -60,6 +61,7 @@ function Sparkline({ values, color, label }: { values: (number | null)[]; color:
 }
 
 export default function Metrics({ sandbox, toast }: { sandbox: Sandbox; toast: ToastFn }) {
+  const { t } = useI18n();
   const [sample, setSample] = useState<Sample | null>(null);
   const [history, setHistory] = useState<Sample[]>([]);
   const [error, setError] = useState('');
@@ -100,7 +102,7 @@ export default function Metrics({ sandbox, toast }: { sandbox: Sandbox; toast: T
   }, [sandbox.id]);
 
   if (!running) {
-    return <div className="empty-line">沙箱当前未运行，恢复到运行状态后即可查看资源监控。</div>;
+    return <div className="empty-line">{t('沙箱当前未运行，恢复到运行状态后即可查看资源监控。', 'The sandbox is not running. Resume it to view resource metrics.')}</div>;
   }
 
   const cpuHist = history.map((h) => h.cpuPercent);
@@ -116,74 +118,74 @@ export default function Metrics({ sandbox, toast }: { sandbox: Sandbox; toast: T
     <>
       <div className="toolbar">
         <span className="hint">
-          每 3 秒采样 · {updatedAt ? new Date(updatedAt).toLocaleTimeString() : '—'} · 运行时长 {fmtUptime(sample?.uptimeSeconds ?? 0)}
+          {t(`每 3 秒采样 · ${updatedAt ? new Date(updatedAt).toLocaleTimeString() : '—'} · 运行时长 ${fmtUptime(sample?.uptimeSeconds ?? 0)}`, `Sampled every 3s · ${updatedAt ? new Date(updatedAt).toLocaleTimeString() : '—'} · Uptime ${fmtUptime(sample?.uptimeSeconds ?? 0)}`)}
         </span>
         <span className="spacer" />
-        <button className="btn small" onClick={() => void load()} title="刷新">
+        <button className="btn small" onClick={() => void load()} title={t('刷新', 'Refresh')}>
           <IconRefresh />
         </button>
       </div>
 
       {error && <div className="banner err">{error}</div>}
-      {!sample && !error && <div className="empty-line">正在采样…</div>}
+      {!sample && !error && <div className="empty-line">{t('正在采样…', 'Sampling…')}</div>}
 
       {sample && (
         <>
           <div className="stat-grid">
             <div className="stat-card">
-              <div className="stat-label">CPU 使用率</div>
+              <div className="stat-label">{t('CPU 使用率', 'CPU usage')}</div>
               <div className="stat-value">
                 {cpu === null ? <span className="muted">—</span> : `${cpu.toFixed(1)}%`}
                 <span className="stat-unit">{cpuCount ? `${cpuCount} vCPU` : ''}</span>
               </div>
-              <Sparkline values={cpuHist} color="#0a84ff" label="CPU 使用率走势" />
-              <div className="stat-foot">最近 {history.length} 次采样</div>
+              <Sparkline values={cpuHist} color="#0a84ff" label={t('CPU 使用率走势', 'CPU usage trend')} />
+              <div className="stat-foot">{t(`最近 ${history.length} 次采样`, `Last ${history.length} samples`)}</div>
             </div>
 
             <div className="stat-card">
-              <div className="stat-label">负载 (1 / 5 / 15m)</div>
+              <div className="stat-label">{t('负载 (1 / 5 / 15m)', 'Load (1 / 5 / 15m)')}</div>
               <div className="stat-value">
                 {load1.length ? load1[0].toFixed(2) : <span className="muted">—</span>}
-                <span className="stat-unit">/ {cpuCount || '?'} 核</span>
+                <span className="stat-unit">/ {cpuCount || '?'} {t('核', 'cores')}</span>
               </div>
-              <div className="meter" role="progressbar" aria-valuenow={Math.round(loadP)} aria-valuemin={0} aria-valuemax={100} aria-label="CPU 负载占比">
+              <div className="meter" role="progressbar" aria-valuenow={Math.round(loadP)} aria-valuemin={0} aria-valuemax={100} aria-label={t('CPU 负载占比', 'CPU load share')}>
                 <div className="meter-fill" style={{ width: `${loadP}%` }} />
               </div>
-              <div className="stat-foot mono">{load1.length ? load1.map((n) => n.toFixed(2)).join('  ') : 'loadavg unavailable'}</div>
+              <div className="stat-foot mono">{load1.length ? load1.map((n) => n.toFixed(2)).join('  ') : t('负载不可用', 'loadavg unavailable')}</div>
             </div>
 
             <div className="stat-card">
-              <div className="stat-label">内存</div>
+              <div className="stat-label">{t('内存', 'Memory')}</div>
               <div className="stat-value">
                 {fmtBytes(sample.memUsedMiB * 1024 * 1024)}
                 <span className="stat-unit">/ {fmtBytes(sample.memTotalMiB * 1024 * 1024)}</span>
               </div>
-              <Sparkline values={memHist} color="#30d158" label="内存使用率走势" />
-              <div className="meter" role="progressbar" aria-valuenow={Math.round(memP)} aria-valuemin={0} aria-valuemax={100} aria-label="内存使用率">
+              <Sparkline values={memHist} color="#30d158" label={t('内存使用率走势', 'Memory usage trend')} />
+              <div className="meter" role="progressbar" aria-valuenow={Math.round(memP)} aria-valuemin={0} aria-valuemax={100} aria-label={t('内存使用率', 'Memory usage')}>
                 <div className="meter-fill green" style={{ width: `${memP}%` }} />
               </div>
-              <div className="stat-foot">{memP.toFixed(1)}% 已用</div>
+              <div className="stat-foot">{t(`${memP.toFixed(1)}% 已用`, `${memP.toFixed(1)}% used`)}</div>
             </div>
 
             <div className="stat-card">
-              <div className="stat-label">磁盘 (/)</div>
+              <div className="stat-label">{t('磁盘 (/)', 'Disk (/)')}</div>
               <div className="stat-value">
                 {fmtBytes(sample.diskUsedMiB * 1024 * 1024)}
                 <span className="stat-unit">/ {fmtBytes(sample.diskTotalMiB * 1024 * 1024)}</span>
               </div>
-              <div className="meter" role="progressbar" aria-valuenow={Math.round(diskP)} aria-valuemin={0} aria-valuemax={100} aria-label="磁盘使用率">
+              <div className="meter" role="progressbar" aria-valuenow={Math.round(diskP)} aria-valuemin={0} aria-valuemax={100} aria-label={t('磁盘使用率', 'Disk usage')}>
                 <div className={`meter-fill ${diskP > 90 ? 'red' : diskP > 75 ? 'yellow' : 'green'}`} style={{ width: `${diskP}%` }} />
               </div>
-              <div className="stat-foot">{diskP.toFixed(1)}% 已用 · 剩余 {fmtBytes((sample.diskTotalMiB - sample.diskUsedMiB) * 1024 * 1024)}</div>
+              <div className="stat-foot">{t(`${diskP.toFixed(1)}% 已用 · 剩余 ${fmtBytes((sample.diskTotalMiB - sample.diskUsedMiB) * 1024 * 1024)}`, `${diskP.toFixed(1)}% used · ${fmtBytes((sample.diskTotalMiB - sample.diskUsedMiB) * 1024 * 1024)} free`)}</div>
             </div>
           </div>
 
           <div className="section-label" style={{ marginTop: 6 }}>
-            相关进程（匹配 {sandbox.agentPatterns || 'claude|codex|opencode|playwright'}）
+            {t('相关进程（匹配 ', 'Agent processes (matching ')}{sandbox.agentPatterns || 'claude|codex|opencode|playwright'}{t('）', ')')}
           </div>
           <div className="card">
             {sample.processes.length === 0 ? (
-              <div className="empty-line">当前未发现 Agent 进程。</div>
+              <div className="empty-line">{t('当前未发现 Agent 进程。', 'No agent processes found.')}</div>
             ) : (
               <div className="proc-list">
                 {sample.processes.map((p) => (

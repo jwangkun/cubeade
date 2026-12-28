@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtBytes, type FileItem, type Sandbox } from './api';
 import type { ToastFn } from './App';
+import { useI18n } from './i18n';
 import { IconUpload, IconDownload, IconTrash, IconRefresh } from './ui';
 
 export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: ToastFn }) {
+  const { t } = useI18n();
   const [path, setPath] = useState('/workspace');
   const [items, setItems] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -86,7 +88,7 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
         body: file,
       });
       if (!res.ok) throw new Error(await res.text());
-      toast(`已上传 ${file.name}`);
+      toast(t(`已上传 ${file.name}`, `Uploaded ${file.name}`));
       void load(path);
     } catch (e: any) {
       toast(e?.message ?? String(e), 'err');
@@ -94,7 +96,7 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
   };
 
   const mkdir = async () => {
-    const name = prompt('新文件夹名称');
+    const name = prompt(t('新文件夹名称', 'New folder name'));
     if (!name) return;
     try {
       await api(`/sandboxes/${sandbox.id}/files/mkdir`, {
@@ -109,7 +111,7 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
   };
 
   const remove = async (item: FileItem) => {
-    if (!confirm(`删除 ${item.path}？`)) return;
+    if (!confirm(t(`删除 ${item.path}？`, `Delete ${item.path}?`))) return;
     try {
       await api(`/sandboxes/${sandbox.id}/files?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' });
       if (preview?.path === item.path) setPreview(null);
@@ -130,7 +132,7 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
       });
       if (!res.ok) throw new Error(await res.text());
       setPreview({ ...preview, content: preview.draft, editing: false, saving: false, size: new Blob([preview.draft]).size });
-      toast('已保存');
+      toast(t('已保存', 'Saved'));
       void load(path);
     } catch (e: any) {
       toast(e?.message ?? String(e), 'err');
@@ -139,7 +141,7 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
   };
 
   if (!running) {
-    return <div className="empty-line">沙箱当前未运行，恢复到运行状态后即可浏览文件。</div>;
+    return <div className="empty-line">{t('沙箱当前未运行，恢复到运行状态后即可浏览文件。', 'The sandbox is not running. Resume it to browse files.')}</div>;
   }
 
   return (
@@ -166,12 +168,12 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
           }}
         />
         <button className="btn small" onClick={() => fileInput.current?.click()}>
-          <IconUpload /> 上传
+          <IconUpload /> {t('上传', 'Upload')}
         </button>
         <button className="btn small" onClick={mkdir}>
-          新建文件夹
+          {t('新建文件夹', 'New folder')}
         </button>
-        <button className="btn small" onClick={() => void load(path)} title="刷新">
+        <button className="btn small" onClick={() => void load(path)} title={t('刷新', 'Refresh')}>
           <IconRefresh />
         </button>
       </div>
@@ -185,8 +187,8 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
             <span className="file-name muted">..</span>
           </div>
         )}
-        {loading && <div className="empty-line">加载中…</div>}
-        {!loading && items.length === 0 && <div className="empty-line">空目录</div>}
+        {loading && <div className="empty-line">{t('加载中…', 'Loading…')}</div>}
+        {!loading && items.length === 0 && <div className="empty-line">{t('空目录', 'Empty directory')}</div>}
         {items.map((it) => (
           <div key={it.path} className="file-row" onClick={() => (it.isDir ? void load(it.path) : void openFile(it))}>
             <span className="file-icon">{it.isDir ? '▸' : '·'}</span>
@@ -194,11 +196,11 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
             <span className="file-size">{it.isDir ? '' : fmtBytes(it.size)}</span>
             <span className="file-actions" onClick={(e) => e.stopPropagation()}>
               {!it.isDir && (
-                <button className="icon-btn" title="下载" onClick={() => void download(it)}>
+                <button className="icon-btn" title={t('下载', 'Download')} onClick={() => void download(it)}>
                   <IconDownload />
                 </button>
               )}
-              <button className="icon-btn danger" title="删除" onClick={() => void remove(it)}>
+              <button className="icon-btn danger" title={t('删除', 'Delete')} onClick={() => void remove(it)}>
                 <IconTrash />
               </button>
             </span>
@@ -213,25 +215,25 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
             <span className="muted">{fmtBytes(preview.size)}</span>
             {preview.content !== null && !preview.editing && (
               <button className="btn small" onClick={() => setPreview({ ...preview, editing: true, draft: preview.content ?? '' })}>
-                编辑
+                {t('编辑', 'Edit')}
               </button>
             )}
             {preview.editing && (
               <>
                 <button className="btn small primary" onClick={() => void saveDraft()} disabled={preview.saving}>
-                  {preview.saving ? '保存中…' : '保存'}
+                  {preview.saving ? t('保存中…', 'Saving…') : t('保存', 'Save')}
                 </button>
                 <button className="btn small" onClick={() => setPreview({ ...preview, editing: false, draft: preview.content ?? '' })} disabled={preview.saving}>
-                  取消
+                  {t('取消', 'Cancel')}
                 </button>
               </>
             )}
-            <button className="icon-btn" onClick={() => setPreview(null)} title="关闭">
+            <button className="icon-btn" onClick={() => setPreview(null)} title={t('关闭', 'Close')}>
               ✕
             </button>
           </div>
           {preview.content === null ? (
-            <div className="preview-body">二进制或过大的文件，请下载后查看。</div>
+            <div className="preview-body">{t('二进制或过大的文件，请下载后查看。', 'Binary or too-large file — download it to view.')}</div>
           ) : preview.editing ? (
             <textarea className="preview-edit" value={preview.draft} onChange={(e) => setPreview({ ...preview, draft: e.target.value })} spellCheck={false} />
           ) : (
