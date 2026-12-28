@@ -4,6 +4,32 @@
 
 CubeADE 是参照 [InstaADE / instabox](https://www.instabox.ai/) 的产品形态，基于腾讯开源的 [CubeSandbox](https://cubesandbox.com/zh/guide/quickstart)（RustVMM + KVM MicroVM，E2B SDK 兼容）实现的本地桥 + CLI + Web 控制台 + Tauri 桌面客户端。
 
+## 界面预览
+
+**沙箱总览（Machines）** — 全部微虚拟机实时状态、筛选与快捷操作：
+
+![沙箱总览](docs/screenshots/01-sandboxes.png)
+
+**沙箱工作台** — 左侧直连终端 + 右侧 noVNC 网页桌面（可一键人机接管）：
+
+![沙箱工作台](docs/screenshots/02-workspace.png)
+
+**沙箱 Intelligence** — Agent 接入提示词、目录同步、持久卷挂载：
+
+![沙箱 Intelligence](docs/screenshots/03-intelligence.png)
+
+**网络与安全设置** — 出站策略、traffic token、服务端超时、事件日志：
+
+![设置](docs/screenshots/04-settings.png)
+
+**「智能」页** — 全局集群管理提示词 + API Key 授权管理：
+
+![智能](docs/screenshots/05-intelligence-global.png)
+
+**Templates** — 模板别名管理与从镜像构建模板：
+
+![Templates](docs/screenshots/06-templates.png)
+
 ```
 本地电脑                                                云端 CubeSandbox 集群
 ┌──────────────────────────────────────────┐            ┌──────────────────────────────────┐

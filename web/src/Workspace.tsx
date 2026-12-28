@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, jsonInit, ago, type AgentItem, type Sandbox, type SandboxLogsResult, type VolumeItem } from './api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, jsonInit, ago, getStoredKey, type AgentItem, type Sandbox, type SandboxLogsResult, type VolumeItem } from './api';
 import type { ToastFn } from './App';
 import TerminalSheet from './TerminalSheet';
 import Files from './Files';
@@ -136,8 +136,13 @@ export default function Workspace(props: {
 
   useEffect(() => {
     if (!desktop?.url) return;
-    fetch(desktop.url, { cache: 'no-store' })
-      .then((r) => setFrameErr(!r.ok))
+    // Healthcheck hits vnc.html (websockify answers plain HTTP with 404 but the
+    // WebSocket upgrade itself works fine); only network errors / 5xx mean down.
+    const probe = new URL(desktop.url);
+    probe.search = probe.search.replace(/([&?])path=[^&]*/, '$1path=' + (probe.pathname.match(/^\/p\/[^/]+\/\d+/)?.[0].slice(1) ?? '') + '/websockify');
+    probe.pathname = probe.pathname.replace(/vnc\.html.*$/, 'vnc.html');
+    fetch(probe.toString(), { cache: 'no-store' })
+      .then((r) => setFrameErr(r.status >= 500))
       .catch(() => setFrameErr(true));
   }, [desktop?.url, frameKey]);
 
@@ -278,7 +283,15 @@ export default function Workspace(props: {
   };
 
   const isHuman = desktop?.controller === 'human';
-  const url = desktop?.url || '';
+  // noVNC loads in an iframe and opens its own WebSocket — both are /p/ proxied
+  // requests that need the API key, so append it as ?key= like the terminal does.
+  const url = useMemo(() => {
+    const base = desktop?.url || '';
+    if (!base || !base.includes('/p/')) return base;
+    const k = getStoredKey();
+    if (!k) return base;
+    return base + (base.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(k);
+  }, [desktop?.url]);
   const procs = desktop?.agentProcesses ?? [];
   const idleSeconds = desktop?.takeoverIdleSeconds ?? sb.takeoverIdleSeconds ?? 60;
   let remaining = 0;

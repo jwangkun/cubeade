@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import type { AgentItem, Sandbox } from './api';
+import { getStoredKey, type AgentItem, type Sandbox } from './api';
 
 export default function TerminalSheet(props: {
   sandbox: Sandbox;

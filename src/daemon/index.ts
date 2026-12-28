@@ -745,10 +745,19 @@ export function startDaemon(opts?: { port?: number; config?: CubeadeConfig }): {
     });
   }
 
+function cookieKey(req: http.IncomingMessage): string {
+  const m = /(?:^|;\s*)cubeade_key=([^;]+)/.exec(String(req.headers.cookie || ''));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+function providedApiKey(req: http.IncomingMessage, url: URL): string {
+  return String(req.headers['x-cubeade-key'] || req.headers['x-api-key'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('key') || cookieKey(req) || '');
+}
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
     // API key enforcement: once keys exist, every API / proxy / websocket request must present one.
-    const providedKey = String(req.headers['x-cubeade-key'] || req.headers['x-api-key'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('key') || '');
+    const providedKey = providedApiKey(req, url);
     const isStatic = !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/p/');
     if (!isStatic && !verifyKey(providedKey)) {
       return sendJson(res, 401, { error: 'Unauthorized: a valid CubeADE API key is required (X-CubeADE-Key or Authorization: Bearer). Open Settings → Access keys to create one.' });
@@ -830,7 +839,7 @@ export function startDaemon(opts?: { port?: number; config?: CubeadeConfig }): {
 
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
-    const providedKey = String(req.headers['x-cubeade-key'] || req.headers['x-api-key'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('key') || '');
+    const providedKey = providedApiKey(req, url);
     if (!verifyKey(providedKey)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       socket.destroy();

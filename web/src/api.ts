@@ -113,7 +113,16 @@ export function getStoredKey(): string {
   try { return sessionStorage.getItem('cubeade.key') || ''; } catch { return ''; }
 }
 export function setStoredKey(key: string): void {
-  try { if (key) sessionStorage.setItem('cubeade.key', key); else sessionStorage.removeItem('cubeade.key'); } catch { /* ignore */ }
+  try {
+    if (key) {
+      sessionStorage.setItem('cubeade.key', key);
+      // Cookie lets same-origin iframe subresources (noVNC assets, websockify WS) pass auth.
+      document.cookie = `cubeade_key=${encodeURIComponent(key)}; path=/; SameSite=Strict`;
+    } else {
+      sessionStorage.removeItem('cubeade.key');
+      document.cookie = 'cubeade_key=; path=/; Max-Age=0';
+    }
+  } catch { /* ignore */ }
 }
 
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
