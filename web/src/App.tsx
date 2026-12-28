@@ -6,7 +6,8 @@ import GlobalView from './GlobalView';
 import Intelligence from './Intelligence';
 import CreateModal from './CreateModal';
 import SettingsModal from './SettingsModal';
-import { IconGear, IconPause, IconPlay, IconEllipsis, IconChevronLeft, IconTerminal, IconChevronRight, IconCheck, IconExternal, IconCopy, IconGrid, IconFolder, IconActivity, IconCamera, IconNetwork, IconCli, IconTrash2, IconPlay as IconFork } from './ui';
+import CanvasView from './CanvasView';
+import { IconGear, IconPause, IconPlay, IconEllipsis, IconChevronLeft, IconTerminal, IconChevronRight, IconCheck, IconExternal, IconCopy, IconGrid, IconFolder, IconActivity, IconCamera, IconNetwork, IconCli, IconTrash2, IconPlay as IconFork, IconCanvas } from './ui';
 
 export type ToastFn = (msg: string, kind?: 'ok' | 'err') => void;
 type WorkspaceTab = 'computer' | 'details' | 'metrics' | 'ports' | 'filesystem' | 'integrations' | 'settings';
@@ -65,7 +66,7 @@ export default function App() {
   const [agents, setAgents] = useState<AgentItem[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [globalView, setGlobalView] = useState<'sandboxes' | 'snapshots' | 'intelligence' | 'templates' | 'usage' | 'volumes'>('sandboxes');
+  const [globalView, setGlobalView] = useState<'sandboxes' | 'canvas' | 'snapshots' | 'intelligence' | 'templates' | 'usage' | 'volumes'>('sandboxes');
   const [unlocked, setUnlocked] = useState(false);
   const [unlockKey, setUnlockKey] = useState('');
   const [search, setSearch] = useState('');
@@ -285,6 +286,8 @@ export default function App() {
           onChanged={refresh}
           toast={showToast}
         />
+      ) : globalView === 'canvas' ? (
+        <CanvasView agents={agents} toast={showToast} onBack={() => setGlobalView('sandboxes')} />
       ) : (
         <div className="shell-layout">
           <aside className={`side-menu drag-region ${wide ? 'wide' : ''}`} aria-label={t('导航', 'Navigation')}>
@@ -294,6 +297,10 @@ export default function App() {
             <button className={`nav-btn ${globalView === 'sandboxes' ? 'active' : ''}`} title={t('沙箱', 'Sandboxes')} onClick={() => setGlobalView('sandboxes')}>
               <IconGrid size={19} />
               {navLabel('沙箱', 'Sandboxes')}
+            </button>
+            <button className={`nav-btn ${globalView === 'canvas' ? 'active' : ''}`} title={t('画布（实时可视化）', 'Canvas (live visualization)')} onClick={() => setGlobalView('canvas')}>
+              <IconCanvas size={19} />
+              {navLabel('画布', 'Canvas')}
             </button>
             <button className={`nav-btn ${globalView === 'snapshots' ? 'active' : ''}`} title={t('快照', 'Snapshots')} onClick={() => setGlobalView('snapshots')}>
               <IconCamera size={19} />
@@ -324,7 +331,7 @@ export default function App() {
               <IconGear size={19} />
               {navLabel('设置', 'Settings')}
             </button>
-            <div className="side-foot">v0.2.2</div>
+            <div className="side-foot">v0.2.3</div>
           </aside>
           <div className="column">
           <div className="topbar-row drag-region">

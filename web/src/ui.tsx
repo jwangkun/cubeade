@@ -42,6 +42,7 @@ export const IconPlus = ({ size = 16 }: P) => svg(size, <><path d="M12 5v14M5 12
 export const IconCursor = ({ size = 22 }: P) => svg(size, <><path d="M5 4l6.5 15 2.2-6.3L20 10.5z" fill="currentColor" stroke="none" /></>);
 export const IconCli = ({ size = 18 }: P) => svg(size, <><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M7 9l3 3-3 3" /><path d="M12.5 15H17" /></>);
 export const IconTrash2 = ({ size = 15 }: P) => svg(size, <><path d="M4 7h16" /><path d="M9 7V4h6v3" /><path d="M6 7l1 13h10l1-13" /><path d="M10 11v6M14 11v6" /></>);
+export const IconCanvas = ({ size = 20 }: P) => svg(size, <><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="8.2" strokeDasharray="2.4 2.8" /><path d="M12 1.8v1.6M12 20.6v1.6M1.8 12h1.6M20.6 12h1.6" /></>);
 export const IconGrid = ({ size = 16 }: P) => svg(size, <><rect x="3.5" y="3.5" width="7" height="7" rx="1.6" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.6" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.6" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.6" /></>);
 
 /** Simple brand-ish glyphs for the agent rows. */

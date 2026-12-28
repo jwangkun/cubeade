@@ -1,6 +1,6 @@
 {
   "name": "cubeade",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "CubeADE — a local bridge & dashboard that puts AI coding agents (Claude Code, Codex, shells) inside CubeSandbox MicroVM sandboxes",
   "type": "module",
   "bin": {
