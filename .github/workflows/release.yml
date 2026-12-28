@@ -100,6 +100,6 @@ jobs:
           mkdir -p dist-release
           npm pack --pack-destination dist-release
       - name: Attach CLI package to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist-release/*.tgz
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" dist-release/*.tgz --clobber --repo "$GITHUB_REPOSITORY"
