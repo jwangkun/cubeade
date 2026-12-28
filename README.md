@@ -199,7 +199,7 @@ Linux 构建需安装 `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev p
   - Linux（`ubuntu-latest`）：`.deb` / `.AppImage`
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.2.1 && git push origin v0.2.0
 ```
 
 ## 安全说明
