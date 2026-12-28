@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, jsonInit, getStoredKey, type AgentItem, type Sandbox } from './api';
 import { useI18n } from './i18n';
 import type { ToastFn } from './App';
@@ -10,11 +10,13 @@ export interface CanvasWinState {
   sbId: string;
   name: string;
   tab: 'term' | 'vnc';
+}
+
+export interface TileRect {
   x: number;
   y: number;
   w: number;
   h: number;
-  z: number;
 }
 
 interface DesktopStatus {
@@ -23,8 +25,6 @@ interface DesktopStatus {
   host: string;
   url: string;
 }
-
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 function stateColor(state: string): string {
   switch (state) {
@@ -123,21 +123,16 @@ function VncPane({ sandbox, toast }: { sandbox: Sandbox; toast: ToastFn }) {
 
 export default function CanvasWindow(props: {
   win: CanvasWinState;
+  rect: TileRect;
   sandbox?: Sandbox;
   agents: AgentItem[];
   toast: ToastFn;
   onClose: () => void;
-  onFocus: () => void;
-  onMove: (x: number, y: number) => void;
-  onResize: (w: number, h: number) => void;
   onTab: (tab: 'term' | 'vnc') => void;
   onResumed: () => void;
 }) {
-  const { win, sandbox, agents, toast } = props;
+  const { win, sandbox, agents, toast, rect } = props;
   const { t } = useI18n();
-  const dragRef = useRef<{ dx: number; dy: number } | null>(null);
-  const sizeRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
-  const [dragging, setDragging] = useState(false);
 
   const resume = async () => {
     try {
@@ -148,52 +143,15 @@ export default function CanvasWindow(props: {
     }
   };
 
-  const headDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return;
-    props.onFocus();
-    dragRef.current = { dx: e.clientX - win.x, dy: e.clientY - win.y };
-    setDragging(true);
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  };
-  const headMove = (e: React.PointerEvent) => {
-    const d = dragRef.current;
-    if (!d) return;
-    const x = clamp(e.clientX - d.dx, -win.w + 120, window.innerWidth - 120);
-    const y = clamp(e.clientY - d.dy, 0, window.innerHeight - 44);
-    props.onMove(Math.round(x), Math.round(y));
-  };
-  const headUp = () => {
-    dragRef.current = null;
-    setDragging(false);
-  };
-
-  const resDown = (e: React.PointerEvent) => {
-    e.stopPropagation();
-    props.onFocus();
-    sizeRef.current = { x: e.clientX, y: e.clientY, w: win.w, h: win.h };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  };
-  const resMove = (e: React.PointerEvent) => {
-    const s = sizeRef.current;
-    if (!s) return;
-    const w = clamp(s.w + (e.clientX - s.x), 340, window.innerWidth - 24);
-    const h = clamp(s.h + (e.clientY - s.y), 240, window.innerHeight - 24);
-    props.onResize(Math.round(w), Math.round(h));
-  };
-  const resUp = () => {
-    sizeRef.current = null;
-  };
-
   const state = sandbox?.state ?? 'stopped';
   const color = stateColor(state);
 
   return (
     <div
-      className={`cv-win ${dragging ? 'dragging' : ''}`}
-      style={{ left: win.x, top: win.y, width: win.w, height: win.h, zIndex: 50 + win.z }}
-      onPointerDown={props.onFocus}
+      className="cv-win"
+      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
     >
-      <div className="cv-win-head" onPointerDown={headDown} onPointerMove={headMove} onPointerUp={headUp} onPointerCancel={headUp}>
+      <div className="cv-win-head">
         <span className="cv-win-dot" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
         <span className="cv-win-name" title={win.name}>{win.name}</span>
         <span className="cv-win-tabs">
@@ -221,7 +179,6 @@ export default function CanvasWindow(props: {
           <VncPane sandbox={sandbox} toast={toast} />
         )}
       </div>
-      <div className="cv-win-resize" onPointerDown={resDown} onPointerMove={resMove} onPointerUp={resUp} onPointerCancel={resUp} title={t('拖动调整大小', 'Drag to resize')} />
     </div>
   );
 }

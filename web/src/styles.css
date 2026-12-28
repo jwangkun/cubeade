@@ -746,9 +746,10 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 .cv-tip { position: absolute; left: 0; top: 0; z-index: 480; pointer-events: none; opacity: 0; transition: opacity 0.1s; white-space: pre; font-size: 12px; line-height: 1.5; padding: 8px 11px; border-radius: 10px; background: rgba(8, 15, 34, 0.94); border: 1px solid rgba(110, 160, 255, 0.32); color: #e6f0ff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
 
 /* floating terminal / desktop windows on the canvas */
-.cv-win { position: absolute; background: #0b1324; border: 1px solid rgba(120, 170, 255, 0.3); border-radius: 12px; box-shadow: 0 22px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03) inset; display: flex; flex-direction: column; overflow: hidden; }
+.cv-win { position: absolute; background: #0b1324; border: 1px solid rgba(120, 170, 255, 0.3); border-radius: 12px; box-shadow: 0 22px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.03) inset; display: flex; flex-direction: column; overflow: hidden; transition: left 0.32s cubic-bezier(0.22, 0.9, 0.3, 1), top 0.32s cubic-bezier(0.22, 0.9, 0.3, 1), width 0.32s cubic-bezier(0.22, 0.9, 0.3, 1), height 0.32s cubic-bezier(0.22, 0.9, 0.3, 1); animation: cv-win-in 0.24s ease-out; }
+@keyframes cv-win-in { from { opacity: 0; transform: scale(0.96); } }
 .cv-win.dragging { box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(120, 200, 255, 0.35) inset; }
-.cv-win-head { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; background: linear-gradient(#141f38, #0e172b); border-bottom: 1px solid rgba(120, 170, 255, 0.16); cursor: grab; user-select: none; color: #dbe7ff; font-size: 12.5px; }
+.cv-win-head { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; background: linear-gradient(#141f38, #0e172b); border-bottom: 1px solid rgba(120, 170, 255, 0.16); cursor: default; user-select: none; color: #dbe7ff; font-size: 12.5px; }
 .cv-win.dragging .cv-win-head { cursor: grabbing; }
 .cv-win-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .cv-win-name { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }

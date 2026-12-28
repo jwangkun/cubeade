@@ -15,7 +15,6 @@ const easeOutBack = (t: number) => {
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 };
-const easeInOutQuad = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 /** Phyllotaxis layout: stable slot index → world position. */
 function slotPos(i: number): { x: number; y: number } {
@@ -106,8 +105,11 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
   const winsRef = useRef<CanvasWinState[]>([]);
   const firstLoadRef = useRef(true);
   const widRef = useRef(0);
-  const zTopRef = useRef(0);
   const winsKeyRef = useRef('');
+  // area left visible on the canvas when windows are tiled around it (hole = cell 0 of the tile grid)
+  const holeRef = useRef<{ x: number; y: number; w: number; h: number }>({ x: 0, y: 0, w: 1280, h: 800 });
+  // smoothed view centre (canvas pans smoothly whenever the visible hole moves)
+  const ctrRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; sx: number; sy: number; t: number; moved: boolean } | null>(null);
 
   useEffect(() => {
@@ -141,7 +143,8 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
         fresh.push(s);
       }
     }
-    const stagger = fresh.length > 1 ? Math.min(30, 2000 / fresh.length) : 0;
+    // 新沙箱按顺序一个一个“蹦”出来：单个间隔随批量大小自适应
+    const stagger = fresh.length > 1 ? clamp(8000 / fresh.length, 55, 240) : 0;
     fresh.forEach((s, j) => {
       const slot = freeSlotsRef.current.length ? freeSlotsRef.current.pop()! : nextSlotRef.current++;
       nodes.set(s.id, { slot, id: s.id, sb: s, birth: now + 220 + j * stagger, exitAt: null });
@@ -199,16 +202,20 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
     if (!ctx) return;
     let raf = 0;
 
-    const fitTarget = (W: number, H: number) => {
+    const fitTarget = () => {
+      const hole = holeRef.current;
       let maxR = 80;
+      const nowT = performance.now();
       for (const n of nodesRef.current.values()) {
+        if (nowT < n.birth) continue;
         const p = slotPos(n.slot);
         const d = Math.hypot(p.x, p.y);
         if (d > maxR) maxR = d;
       }
       const extent = maxR + 64;
-      const usableH = Math.max(200, H - 120);
-      const k = clamp(Math.min(W, usableH) / (2 * extent) * 0.94, 0.08, 2.4);
+      const holeW = Math.max(120, hole.w - 28);
+      const holeH = Math.max(120, hole.h - 52);
+      const k = clamp(Math.min(holeW, holeH) / (2 * extent) * 0.94, 0.08, 2.4);
       tgtRef.current.k = k;
       tgtRef.current.x = 0;
       tgtRef.current.y = 0;
@@ -225,7 +232,7 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
       }
       const now = performance.now();
 
-      if (autoFitRef.current) fitTarget(W, H);
+      if (autoFitRef.current) fitTarget();
       const cam = camRef.current;
       const tgt = tgtRef.current;
       const f = 0.09;
@@ -262,8 +269,14 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
       }
       ctx.globalAlpha = 1;
 
-      const cx = W / 2;
-      const cy = H / 2 + 6;
+      const hole = holeRef.current;
+      const ctr = ctrRef.current;
+      const hcx = hole.x + hole.w / 2;
+      const hcy = hole.y + hole.h / 2;
+      ctr.x += (hcx - ctr.x) * f;
+      ctr.y += (hcy - ctr.y) * f;
+      const cx = ctr.x;
+      const cy = ctr.y;
 
       ctx.save();
       ctx.translate(cx, cy);
@@ -294,8 +307,8 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
       ctx.setLineDash([]);
 
       // view bounds in world space for culling
-      const halfW = W / 2 / cam.k + 90;
-      const halfH = H / 2 / cam.k + 90;
+      const halfW = Math.max(cx, W - cx) / cam.k + 300;
+      const halfH = Math.max(cy, H - cy) / cam.k + 300;
       const vx0 = cam.x - halfW;
       const vx1 = cam.x + halfW;
       const vy0 = cam.y - halfH;
@@ -311,10 +324,10 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
       for (const n of nodes.values()) {
         if (now < n.birth || n.exitAt !== null) continue;
         const p = slotPos(n.slot);
-        const app = clamp((now - n.birth) / 700, 0, 1);
+        const app = clamp((now - n.birth) / 480, 0, 1);
         if (Math.abs(p.x) > halfW || Math.abs(p.y) > halfH) continue;
         ctx.moveTo(0, 0);
-        ctx.lineTo(p.x * easeInOutQuad(app), p.y * easeInOutQuad(app));
+        ctx.lineTo(p.x * app, p.y * app);
       }
       ctx.strokeStyle = 'rgba(80,150,255,0.05)';
       ctx.lineWidth = 1 / cam.k;
@@ -338,18 +351,14 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
         }
 
         const age = now - n.birth;
-        const p = clamp(age / 700, 0, 1);
-        const sp = easeOutCubic(p);
-        // fly in from near the hub with a swirl
-        const ang = n.slot * GOLDEN * 0.6 + 0.7;
-        const sx = Math.cos(ang) * 30;
-        const sy = Math.sin(ang) * 30;
-        const x = sx + (pos.x - sx) * sp;
-        const y = sy + (pos.y - sy) * sp;
+        // 原地弹出：先鼓起再回弹（easeOutBack），不再从中心飞入
+        const pIn = clamp(age / 480, 0, 1);
+        const x = pos.x;
+        const y = pos.y;
         if (x < vx0 || x > vx1 || y < vy0 || y > vy1) continue;
 
-        let scale = 0.12 + 0.88 * (p < 1 ? easeOutBack(p) : 1);
-        let alpha = p;
+        let scale = 0.05 + 0.95 * easeOutBack(pIn);
+        let alpha = clamp(age / 140, 0, 1);
         if (n.exitAt !== null) {
           const q = clamp((now - n.exitAt) / 420, 0, 1);
           alpha *= 1 - q;
@@ -369,24 +378,26 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
         ctx.globalAlpha = alpha * (creating ? 0.55 + 0.35 * pulse : 0.42 + 0.22 * pulse);
         if (sprite) ctx.drawImage(sprite, x - gr, y - gr, gr * 2, gr * 2);
 
-        // burst ring + particles during first 900ms
-        if (age < 900) {
-          const pb = easeOutCubic(age / 900);
-          const ba = (1 - age / 900) * 0.55;
+        // pop flash + burst ring + particles during first 800ms
+        if (age < 800) {
+          const t8 = age / 800;
+          const pb = easeOutCubic(t8);
+          const ba = (1 - t8) * 0.6;
           ctx.globalAlpha = ba;
           ctx.strokeStyle = color;
-          ctx.lineWidth = 1.6 / cam.k;
+          ctx.lineWidth = 1.8 / cam.k;
           ctx.beginPath();
-          ctx.arc(x, y, 10 * (1 + 6.5 * pb), 0, TAU);
+          ctx.arc(x, y, 10 * scale * (1 + 3.6 * pb), 0, TAU);
           ctx.stroke();
           const [cr, cg, cb] = hexToRgb(color);
           ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
-          for (let i = 0; i < 5; i++) {
-            const pa = ang + i * 1.2566 + age * 0.0012;
-            const pd = 10 * (1.4 + 6 * pb);
-            ctx.globalAlpha = ba * 0.9;
+          const ang = n.slot * GOLDEN * 0.6 + 0.7;
+          for (let i = 0; i < 6; i++) {
+            const pa = ang + i * 1.0472 + age * 0.0012;
+            const pd = 10 * (1.2 + 4.4 * pb);
+            ctx.globalAlpha = ba * 0.95;
             ctx.beginPath();
-            ctx.arc(x + Math.cos(pa) * pd, y + Math.sin(pa) * pd, 1.5 * scale, 0, TAU);
+            ctx.arc(x + Math.cos(pa) * pd, y + Math.sin(pa) * pd, 1.7 * Math.max(0.4, scale), 0, TAU);
             ctx.fill();
           }
         }
@@ -503,10 +514,9 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
       const rect = canvas.getBoundingClientRect();
       const mx = clientX - rect.left;
       const my = clientY - rect.top;
-      const W = rect.width;
-      const H = rect.height;
-      const cx = W / 2;
-      const cy = H / 2 + 6;
+      const ctr = ctrRef.current;
+      const cx = ctr.x;
+      const cy = ctr.y;
       const cam = camRef.current;
       const wx = (mx - cx) / cam.k + cam.x;
       const wy = (my - cy) / cam.k + cam.y;
@@ -528,14 +538,8 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
       if (!hit) return;
       const sb = hit.sb;
       setWins((cur) => {
-        const ex = cur.find((w) => w.sbId === sb.id);
-        if (ex) return cur.map((w) => (w === ex ? { ...w, z: ++zTopRef.current } : w));
-        const n = cur.length;
-        const w = 560;
-        const h = 400;
-        const x = clamp(90 + (n % 7) * 34, 12, Math.max(12, window.innerWidth - w - 12));
-        const y = clamp(96 + (n % 7) * 30, 56, Math.max(56, window.innerHeight - h - 12));
-        return [...cur, { wid: ++widRef.current, sbId: sb.id, name: sb.name, tab: 'term', x, y, w, h, z: ++zTopRef.current }];
+        if (cur.some((w) => w.sbId === sb.id)) return cur;
+        return [...cur, { wid: ++widRef.current, sbId: sb.id, name: sb.name, tab: 'term' }];
       });
     };
 
@@ -586,16 +590,16 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
       const rect = canvas.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
-      const W = rect.width;
-      const H = rect.height;
-      const cy = H / 2 + 6;
+      const ctr = ctrRef.current;
+      const cx = ctr.x;
+      const cy = ctr.y;
       const tgt = tgtRef.current;
       const factor = Math.exp(-e.deltaY * 0.0013);
       const nk = clamp(tgt.k * factor, 0.08, 3.2);
-      const wx = (mx - W / 2) / tgt.k + tgt.x;
+      const wx = (mx - cx) / tgt.k + tgt.x;
       const wy = (my - cy) / tgt.k + tgt.y;
       tgt.k = nk;
-      tgt.x = wx - (mx - W / 2) / nk;
+      tgt.x = wx - (mx - cx) / nk;
       tgt.y = wy - (my - cy) / nk;
     };
 
@@ -657,20 +661,49 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
     }
   };
 
-  // ---------- window actions ----------
+  // ---------- window actions: all open windows are tiled across the canvas ----------
   const closeWin = (wid: number) => setWins((cur) => cur.filter((w) => w.wid !== wid));
-  const focusWin = useCallback((wid: number) => {
-    setWins((cur) => (cur.length ? cur.map((w) => (w.wid === wid ? { ...w, z: ++zTopRef.current } : w)) : cur));
-  }, []);
-  const moveWin = useCallback((wid: number, x: number, y: number) => {
-    setWins((cur) => cur.map((w) => (w.wid === wid ? { ...w, x, y } : w)));
-  }, []);
-  const resizeWin = useCallback((wid: number, w: number, h: number) => {
-    setWins((cur) => cur.map((z) => (z.wid === wid ? { ...z, w, h } : z)));
-  }, []);
   const tabWin = useCallback((wid: number, tab: 'term' | 'vnc') => {
     setWins((cur) => cur.map((w) => (w.wid === wid ? { ...w, tab } : w)));
   }, []);
+
+  // viewport size for tiling
+  const [vp, setVp] = useState({ w: typeof window !== 'undefined' ? window.innerWidth : 1280, h: typeof window !== 'undefined' ? window.innerHeight : 800 });
+  useEffect(() => {
+    const onR = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onR);
+    return () => window.removeEventListener('resize', onR);
+  }, []);
+
+  // tile rects: with N open windows the area below the HUD is split into N+1 cells —
+  // cell 0 stays transparent so the live canvas (nodes) is always visible & clickable,
+  // cells 1..N host the tiled terminal / noVNC windows.
+  const tiles = useMemo(() => {
+    const n = wins.length;
+    if (!n) return [{ x: 0, y: 0, w: vp.w, h: vp.h }];
+    const GAP = 10;
+    const TOP = 62;
+    const SIDE = 10;
+    const BOT = 10;
+    const cells = n + 1;
+    const cols = Math.ceil(Math.sqrt(cells));
+    const rows = Math.ceil(cells / cols);
+    const tw = Math.max(140, Math.floor((vp.w - SIDE * 2 - GAP * (cols - 1)) / cols));
+    const th = Math.max(110, Math.floor((vp.h - TOP - BOT - GAP * (rows - 1)) / rows));
+    const out: { x: number; y: number; w: number; h: number }[] = [];
+    for (let i = 0; i < cells; i++) {
+      const r = Math.floor(i / cols);
+      const c = i % cols;
+      const inRow = Math.min(cols, cells - r * cols);
+      const offset = ((cols - inRow) * (tw + GAP)) / 2;
+      out.push({ x: Math.round(SIDE + offset + c * (tw + GAP)), y: Math.round(TOP + r * (th + GAP)), w: tw, h: th });
+    }
+    return out;
+  }, [wins, vp]);
+
+  useEffect(() => {
+    holeRef.current = tiles[0];
+  }, [tiles]);
 
   return (
     <div className="cv-root">
@@ -711,6 +744,11 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
           <button className="cv-btn" onClick={fitAll} title={t('适应画面', 'Fit to view')}>
             <IconRefresh size={13} />
           </button>
+          {wins.length > 0 && (
+            <button className="cv-btn" onClick={() => setWins([])} title={t('关闭所有窗口', 'Close all windows')}>
+              {t('关闭窗口', 'Close windows')} ({wins.length})
+            </button>
+          )}
           <div className="cv-batch-anchor">
             <button className={`cv-btn cv-primary ${batchOpen ? 'active' : ''}`} onClick={() => setBatchOpen((v) => !v)}>
               <IconPlay size={12} />
@@ -761,17 +799,15 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
 
       <div ref={tipRef} className="cv-tip" />
 
-      {wins.map((w) => (
+      {wins.map((w, i) => (
         <CanvasWindow
           key={w.wid}
           win={w}
+          rect={tiles[i + 1] ?? { x: 10, y: 62, w: 400, h: 300 }}
           sandbox={byId.get(w.sbId)}
           agents={props.agents}
           toast={props.toast}
           onClose={() => closeWin(w.wid)}
-          onFocus={() => focusWin(w.wid)}
-          onMove={(x, y) => moveWin(w.wid, x, y)}
-          onResize={(ww, hh) => resizeWin(w.wid, ww, hh)}
           onTab={(tab) => tabWin(w.wid, tab)}
           onResumed={() => void load()}
         />
