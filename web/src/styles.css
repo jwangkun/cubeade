@@ -647,7 +647,10 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 }
 .sb-thead, .sb-trow {
   display: grid;
-  grid-template-columns: 92px 1.3fr 1.7fr 60px 84px 1fr 96px 110px;
+  /* 状态 / 沙箱 ID / 模板 / CPU / 内存 / 节点 / 启动时间 / 操作
+     固定列合计 490px + 间距 + 内边距 ≈ 578px，模板和节点两列按 fr 收缩，
+     保证在 .column 最大宽度 900px（内容 844px）内 8 列完整落在卡片里。 */
+  grid-template-columns: 86px 112px minmax(0, 1fr) 44px 64px minmax(0, 0.6fr) 80px 104px;
   align-items: center; gap: 8px; padding: 0 16px;
 }
 .sb-thead { height: 44px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--border); }
@@ -657,31 +660,31 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 .sb-trow.menu-open { z-index: 30; background: #fafbfd; }
 .state-pill {
   display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 99px;
-  font-size: 11.5px; font-weight: 600; border: 1px solid transparent;
+  font-size: 11.5px; font-weight: 600; border: 1px solid transparent; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .state-pill.running { background: #e9f8f1; color: #157a55; border-color: #c7eedc; }
 .state-pill.paused { background: #fef4e6; color: #b5651d; border-color: #f8dfba; }
+.state-pill.creating { background: #edf3ff; color: #2f6fed; border-color: #d7e2ff; }
 .state-pill.stopped, .state-pill.error { background: #f3f4f6; color: #7a7f8a; border-color: #e5e7eb; }
-.sb-row-ops { display: inline-flex; align-items: center; gap: 2px; justify-content: flex-end; }
+.sb-row-ops { display: inline-flex; align-items: center; gap: 2px; justify-content: flex-end; position: relative; }
 .sb-row-ops .icon-btn.danger { color: #d93025; }
 .sb-row-ops .icon-btn.danger:hover { background: #fceceb; }
 .sb-trow .menu { right: 0; top: calc(100% - 4px); }
 
+.sb-thead > span, .sb-trow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 操作列里的「…」菜单是绝对定位弹层，不能被单元格裁掉，否则点不开 */
+.sb-trow > span.sb-row-ops { overflow: visible; }
+
 @media (max-width: 860px) {
   .sb-thead { display: none; }
-  .sb-trow { grid-template-columns: 80px 1fr auto; }
+  .sb-trow { grid-template-columns: 86px minmax(0, 1fr) auto; }
   .sb-trow > span:nth-child(3),
   .sb-trow > span:nth-child(4),
   .sb-trow > span:nth-child(5),
   .sb-trow > span:nth-child(6),
   .sb-trow > span:nth-child(7) { display: none; }
 }
-.sb-thead, .sb-trow {
-  grid-template-columns: 84px 118px minmax(180px, 1.5fr) 52px 78px 112px 86px 104px;
-  white-space: nowrap;
-}
-.sb-thead > span, .sb-trow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-trow > span:nth-child(2) { overflow: visible; }
 .gv-section-title { font-size: 13px; font-weight: 650; color: var(--text-2); margin: 8px 2px -6px; }
 .gv-prompt summary { cursor: pointer; padding: 10px 14px; font-size: 13px; color: var(--text-2); border-bottom: 1px solid var(--border); }
 .gv-prompt[open] summary { border-bottom: 1px solid var(--border); }
