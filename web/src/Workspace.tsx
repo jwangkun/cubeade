@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, jsonInit, getStoredKey, type AgentItem, type Sandbox, type SandboxLogsResult, type VolumeItem } from './api';
 import type { ToastFn } from './App';
 import { useI18n } from './i18n';
+import { uiConfirm, uiPrompt } from './dialog';
 import TerminalSheet from './TerminalSheet';
 import Files from './Files';
 import Metrics from './Metrics';
@@ -738,7 +739,7 @@ export default function Workspace(props: {
                     </div>
                     <div className="cell"><span className="cell-label">{t('端点端口查询', 'Exposed port endpoint')}</span>
                       <button className="btn small" onClick={async () => {
-                        const p = prompt(t('查询模板声明端口的节点直连端点（需集群开启 CUBE_API_ALLOW_GET_HOST_PORT）', 'Query the direct node endpoint for a template-declared port (requires CUBE_API_ALLOW_GET_HOST_PORT on the cluster)'), '49983');
+                        const p = await uiPrompt(t('查询模板声明端口的节点直连端点（需集群开启 CUBE_API_ALLOW_GET_HOST_PORT）', 'Query the direct node endpoint for a template-declared port (requires CUBE_API_ALLOW_GET_HOST_PORT on the cluster)'), '49983');
                         if (!p) return;
                         try {
                           const r = await api<{ endpoint: string }>(`/sandboxes/${sb.id}/exposed-port?port=${Number(p)}`);
@@ -755,8 +756,8 @@ export default function Workspace(props: {
                     <div className="cell"><span className="cell-label">{t('模板', 'Template')}</span><span className="cell-value mono">{sb.template || 'default'}</span></div>
                   </div>
                   <div className="delete-row">
-                    <button className="delete-link" disabled={busy === 'kill'} onClick={() => {
-                      if (!confirm(t(`删除沙箱「${sb.name}」？沙箱内的所有内容都会丢失。`, `Delete sandbox "${sb.name}"? Everything inside will be lost.`))) return;
+                    <button className="delete-link" disabled={busy === 'kill'} onClick={async () => {
+                      if (!await uiConfirm(t(`删除沙箱「${sb.name}」？沙箱内的所有内容都会丢失。`, `Delete sandbox "${sb.name}"? Everything inside will be lost.`))) return;
                       void action('kill', () => api(`/sandboxes/${sb.id}`, { method: 'DELETE' }), t('沙箱已删除', 'Sandbox deleted')).then(() => props.onBack());
                     }}>{busy === 'kill' ? t('删除中…', 'Deleting…') : t('删除沙箱', 'Delete sandbox')}</button>
                   </div>

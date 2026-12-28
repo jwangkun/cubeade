@@ -777,3 +777,8 @@ code, .mono { font-family: var(--mono); font-size: 12px; }
 .cv-vnc-empty p { margin: 0 0 10px; color: #93a6cc; font-size: 12.5px; line-height: 1.55; max-width: 300px; }
 .cv-vnc-reload { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; border-radius: 8px; border: 1px solid rgba(120, 170, 255, 0.3); background: rgba(10, 18, 40, 0.75); color: #cfe0ff; cursor: pointer; display: inline-grid; place-items: center; }
 .cv-vnc-reload:hover { background: rgba(28, 46, 92, 0.9); }
+
+/* ---------- in-app confirm / prompt dialog ---------- */
+.dlg-msg { margin: 0; font-size: 13.5px; line-height: 1.65; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+.btn.small.danger-solid { background: #d93025; color: #fff; border-color: transparent; }
+.btn.small.danger-solid:hover:not(:disabled) { background: #b9261c; }

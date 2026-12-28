@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, jsonInit, getStoredKey, setStoredKey, type AgentItem, type Config, type Sandbox, type TemplateItem } from './api';
 import { useI18n } from './i18n';
+import { uiConfirm, uiPrompt } from './dialog';
 import Workspace from './Workspace';
 import GlobalView from './GlobalView';
 import Intelligence from './Intelligence';
@@ -242,7 +243,7 @@ export default function App() {
 
   const forkSandbox = async (s: Sandbox) => {
     setMenuId(null);
-    const raw = prompt(t(`从「${s.name}」当前状态复制几个新沙箱？（1~100）`, `How many copies of "${s.name}" to create from its current state? (1–100)`), '1');
+    const raw = await uiPrompt(t(`从「${s.name}」当前状态复制几个新沙箱？（1~100）`, `How many copies of "${s.name}" to create from its current state? (1–100)`), '1');
     if (raw === null) return;
     const count = Number(raw);
     if (!Number.isInteger(count) || count < 1 || count > 100) return showToast(t('数量必须是 1~100 的整数', 'Count must be an integer between 1 and 100'), 'err');
@@ -258,7 +259,7 @@ export default function App() {
 
   const deleteSandbox = async (s: Sandbox) => {
     setMenuId(null);
-    if (!confirm(t(`删除沙箱「${s.name}」？沙箱内的所有内容都会丢失。`, `Delete sandbox "${s.name}"? Everything inside will be lost.`))) return;
+    if (!await uiConfirm(t(`删除沙箱「${s.name}」？沙箱内的所有内容都会丢失。`, `Delete sandbox "${s.name}"? Everything inside will be lost.`))) return;
     try {
       await api(`/sandboxes/${s.id}`, { method: 'DELETE' });
       showToast(t(`已删除 ${s.name}`, `Deleted ${s.name}`));
@@ -331,7 +332,7 @@ export default function App() {
               <IconGear size={19} />
               {navLabel('设置', 'Settings')}
             </button>
-            <div className="side-foot">v0.2.5</div>
+            <div className="side-foot">v0.2.6</div>
           </aside>
           <div className="column">
           <div className="topbar-row drag-region">

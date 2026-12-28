@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtBytes, type FileItem, type Sandbox } from './api';
 import type { ToastFn } from './App';
 import { useI18n } from './i18n';
+import { uiConfirm, uiPrompt } from './dialog';
 import { IconUpload, IconDownload, IconTrash, IconRefresh } from './ui';
 
 export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: ToastFn }) {
@@ -96,7 +97,7 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
   };
 
   const mkdir = async () => {
-    const name = prompt(t('新文件夹名称', 'New folder name'));
+    const name = await uiPrompt(t('新文件夹名称', 'New folder name'));
     if (!name) return;
     try {
       await api(`/sandboxes/${sandbox.id}/files/mkdir`, {
@@ -111,7 +112,7 @@ export default function Files({ sandbox, toast }: { sandbox: Sandbox; toast: Toa
   };
 
   const remove = async (item: FileItem) => {
-    if (!confirm(t(`删除 ${item.path}？`, `Delete ${item.path}?`))) return;
+    if (!await uiConfirm(t(`删除 ${item.path}？`, `Delete ${item.path}?`))) return;
     try {
       await api(`/sandboxes/${sandbox.id}/files?path=${encodeURIComponent(item.path)}`, { method: 'DELETE' });
       if (preview?.path === item.path) setPreview(null);

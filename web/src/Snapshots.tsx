@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, jsonInit, type Sandbox, type SnapshotItem } from './api';
 import type { ToastFn } from './App';
 import { useI18n } from './i18n';
+import { uiConfirm, uiPrompt } from './dialog';
 import { IconRefresh, IconTrash } from './ui';
 
 export default function Snapshots({ sandbox, toast, onChanged }: { sandbox: Sandbox; toast: ToastFn; onChanged: () => void }) {
@@ -42,7 +43,7 @@ export default function Snapshots({ sandbox, toast, onChanged }: { sandbox: Sand
   };
 
   const rollback = async (s: SnapshotItem) => {
-    if (!confirm(t(`将沙箱「${sandbox.name}」回滚到快照 ${s.name || s.snapshotId}？当前未保存的状态会丢失。`, `Roll back sandbox “${sandbox.name}” to snapshot ${s.name || s.snapshotId}? Unsaved state will be lost.`))) return;
+    if (!await uiConfirm(t(`将沙箱「${sandbox.name}」回滚到快照 ${s.name || s.snapshotId}？当前未保存的状态会丢失。`, `Roll back sandbox “${sandbox.name}” to snapshot ${s.name || s.snapshotId}? Unsaved state will be lost.`))) return;
     setBusy('rollback:' + s.snapshotId);
     try {
       await api(`/sandboxes/${sandbox.id}/rollback`, jsonInit('POST', { snapshotId: s.snapshotId }));
@@ -56,7 +57,7 @@ export default function Snapshots({ sandbox, toast, onChanged }: { sandbox: Sand
   };
 
   const remove = async (s: SnapshotItem) => {
-    if (!confirm(t(`删除快照 ${s.name || s.snapshotId}？`, `Delete snapshot ${s.name || s.snapshotId}?`))) return;
+    if (!await uiConfirm(t(`删除快照 ${s.name || s.snapshotId}？`, `Delete snapshot ${s.name || s.snapshotId}?`))) return;
     setBusy('rm:' + s.snapshotId);
     try {
       await api(`/snapshots/${encodeURIComponent(s.snapshotId)}`, { method: 'DELETE' });

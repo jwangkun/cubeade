@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, jsonInit, type Sandbox, type SnapshotItem, type TemplateDetail, type TemplateItem, type VolumeItem } from './api';
 import { useI18n } from './i18n';
+import { uiConfirm, uiPrompt } from './dialog';
 import type { ToastFn } from './App';
 import { IconRefresh, IconCopy, IconCheck, IconTrash, IconPlay, IconTerminal } from './ui';
 
@@ -93,7 +94,7 @@ export default function GlobalView(props: {
   const rollback = async (snap: SnapshotItem) => {
     if (!sandboxes.length) return toast(t('没有可回滚的沙箱', 'No sandbox available to roll back'), 'err');
     const target = sandboxes[0];
-    if (!confirm(t(`将沙箱「${target.name}」回滚到快照 ${snap.name || snap.snapshotId}？`, `Roll back sandbox “${target.name}” to snapshot ${snap.name || snap.snapshotId}?`))) return;
+    if (!await uiConfirm(t(`将沙箱「${target.name}」回滚到快照 ${snap.name || snap.snapshotId}？`, `Roll back sandbox “${target.name}” to snapshot ${snap.name || snap.snapshotId}?`))) return;
     setBusy('rollback:' + snap.snapshotId);
     try {
       await api(`/sandboxes/${target.id}/rollback`, jsonInit('POST', { snapshotId: snap.snapshotId }));
@@ -107,7 +108,7 @@ export default function GlobalView(props: {
   };
 
   const removeSnap = async (snap: SnapshotItem) => {
-    if (!confirm(t(`删除快照 ${snap.name || snap.snapshotId}？`, `Delete snapshot ${snap.name || snap.snapshotId}?`))) return;
+    if (!await uiConfirm(t(`删除快照 ${snap.name || snap.snapshotId}？`, `Delete snapshot ${snap.name || snap.snapshotId}?`))) return;
     setBusy('rm:' + snap.snapshotId);
     try {
       await api(`/snapshots/${encodeURIComponent(snap.snapshotId)}`, { method: 'DELETE' });
@@ -281,7 +282,7 @@ export default function GlobalView(props: {
                 <div className="cell" key={v.volumeId}>
                   <span className="cell-label"><span className="mono">{v.volumeId}</span><span className="muted">{v.name}</span></span>
                   <button className="icon-btn danger" title={t('删除卷', 'Delete volume')} onClick={async () => {
-                    if (!confirm(t(`删除持久卷 ${v.volumeId}？请先销毁所有挂载它的沙箱。`, `Delete volume ${v.volumeId}? Destroy every sandbox that mounts it first.`))) return;
+                    if (!await uiConfirm(t(`删除持久卷 ${v.volumeId}？请先销毁所有挂载它的沙箱。`, `Delete volume ${v.volumeId}? Destroy every sandbox that mounts it first.`))) return;
                     try { await api(`/volumes/${encodeURIComponent(v.volumeId)}`, { method: 'DELETE' }); toast(t('已删除', 'Deleted')); await loadVolumes(); }
                     catch (e: any) { toast(e?.message ?? String(e), 'err'); }
                   }}><IconTrash size={14} /></button>

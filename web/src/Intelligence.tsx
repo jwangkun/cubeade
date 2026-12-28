@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, jsonInit, getStoredKey, setStoredKey } from './api';
 import type { ToastFn } from './App';
 import { useI18n } from './i18n';
+import { uiConfirm, uiPrompt } from './dialog';
 import { IconCopy, IconCheck, IconTrash } from './ui';
 
 interface KeyItem {
@@ -64,7 +65,7 @@ export default function Intelligence(props: { toast: ToastFn }) {
   };
 
   const revoke = async (id: string) => {
-    if (!confirm(t('撤销这个 API Key？使用该 Key 的 Agent 会立即失去访问权限。', 'Revoke this API key? Agents using it will lose access immediately.'))) return;
+    if (!await uiConfirm(t('撤销这个 API Key？使用该 Key 的 Agent 会立即失去访问权限。', 'Revoke this API key? Agents using it will lose access immediately.'))) return;
     try {
       await api(`/keys/${id}`, { method: 'DELETE' });
       if (getStoredKey()) setStoredKey('');
