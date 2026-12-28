@@ -40,6 +40,8 @@ export interface DesktopStatus {
   idleRemainingSeconds: number;
   host: string;
   url: string;
+  /** true when Xvfb + x11vnc + websockify/noVNC are actually running inside the sandbox */
+  desktopRunning: boolean;
   agentProcesses: AgentProcess[];
 }
 
@@ -563,6 +565,21 @@ export class Runtime {
     return (rec.agentPatterns || DEFAULT_AGENT_PATTERNS).replace(/['"`\\]/g, '').trim() || DEFAULT_AGENT_PATTERNS;
   }
 
+  /** Desktop is considered running when Xvfb + x11vnc + websockify are alive inside the sandbox. */
+  private async isDesktopRunning(rec: SandboxRecord): Promise<boolean> {
+    if (rec.state !== 'running') return false;
+    try {
+      const res = await this.provider.exec(
+        rec.id,
+        `pgrep -f x11vnc >/dev/null 2>&1 && pgrep -f websockify >/dev/null 2>&1 && echo DESKTOP_UP || echo DESKTOP_DOWN`,
+        { cwd: '/' },
+      );
+      return /DESKTOP_UP/.test(res.stdout);
+    } catch {
+      return false;
+    }
+  }
+
   private async listAgentProcesses(rec: SandboxRecord): Promise<AgentProcess[]> {
     if (rec.state !== 'running') return [];
     try {
@@ -587,6 +604,7 @@ export class Runtime {
     const { host, url: baseUrl } = this.provider.getHost(rec.id, desktopPort);
     const url = this.novncUrl(rec.id, desktopPort, baseUrl);
     const agentProcesses = await this.listAgentProcesses(rec);
+    const desktopRunning = await this.isDesktopRunning(rec);
     return {
       controller,
       desktopPort,
@@ -597,6 +615,7 @@ export class Runtime {
       idleRemainingSeconds,
       host,
       url,
+      desktopRunning,
       agentProcesses,
     };
   }

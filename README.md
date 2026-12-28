@@ -18,7 +18,7 @@ CubeADE 是参照 [InstaADE / instabox](https://www.instabox.ai/) 的产品形�
 
 ![沙箱 Intelligence](docs/screenshots/03-intelligence.png)
 
-**实时沙箱画布（Canvas）** — 所有沙箱在深色画布上实时可视化（支持 1000+ 节点，60fps），新沙箱按顺序一个一个弹出铺开；点击节点弹出实时终端 / noVNC 桌面窗口，所有打开的窗口自动**平铺在画布上**，画布自动平移缩放让出位置：
+**实时沙箱画布（Canvas）** — 所有沙箱在深色画布上实时可视化（支持 1000+ 节点，60fps），新沙箱按顺序一个一个弹出铺开；沙箱创建后**自动在画布上平铺打开窗口**（有桌面开 noVNC 桌面、否则开实时终端，最多同时显示最新 6 个并随新建自动轮换），画布自动平移缩放让出可视化区域：
 
 ![画布](docs/screenshots/07-canvas.png)
 
@@ -62,7 +62,7 @@ CubeADE 是参照 [InstaADE / instabox](https://www.instabox.ai/) 的产品形�
 | 模板 | 模板列表与详情、**设置/清除别名**、**从 OCI 镜像构建模板**（支持 maxCpu / maxMemory 热插拔上限） |
 | 可观测 | CPU / 内存 / 磁盘 / 负载 / 运行时长 / Agent 进程、**CubeShim 事件日志**（tail + 游标分页）、端口暴露与访问 URL |
 | Agent 集成 | 「智能」页全局集群提示词 + API Key 管理；每个沙箱 Intelligence 页单沙箱接入提示词 |
-| 画布 | 全屏深色 Canvas 实时可视化所有沙箱（phyllotaxis 布局，100~1000 节点 60fps）、新沙箱按顺序**逐个弹出**动画、批量 Fork 创建（1~1000）、点击节点弹出**实时终端 / noVNC 桌面窗口**并**自动平铺在画布上**（画布自动平移缩放让出可视化区域）、平移/滚轮缩放/适应画面 |
+| 画布 | 全屏深色 Canvas 实时可视化所有沙箱（phyllotaxis 布局，100~1000 节点 60fps）、新沙箱按顺序逐个弹出动画、批量 Fork 创建（1~1000）、**沙箱创建后自动平铺打开窗口**（有桌面开 noVNC 桌面、否则开实时终端；默认展示最新 6 个并自动轮换；点击节点可再开任意窗口）、画布自动平移缩放让出可视化区域、平移/滚轮缩放/适应画面 |
 | 界面 | **中文 / English 实时切换**、侧边栏文字标签、绝对 / 相对时间显示，统一在「设置 → 通用」里调整（保存在当前浏览器，立即生效） |
 
 ## 快速开始
@@ -207,7 +207,7 @@ Linux 构建需安装 `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev p
   - Linux（`ubuntu-latest`）：`.deb` / `.AppImage`
 
 ```bash
-git tag v0.2.4 && git push origin v0.2.0
+git tag v0.2.5 && git push origin v0.2.0
 ```
 
 ## 安全说明

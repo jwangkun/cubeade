@@ -106,6 +106,10 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
   const firstLoadRef = useRef(true);
   const widRef = useRef(0);
   const winsKeyRef = useRef('');
+  // sandboxes that were just created / newly discovered — their windows open automatically, tiled on the canvas
+  const AUTO_MAX = 6;
+  const autoQueueRef = useRef<Sandbox[]>([]);
+  const autoBusyRef = useRef(false);
   // area left visible on the canvas when windows are tiled around it (hole = cell 0 of the tile grid)
   const holeRef = useRef<{ x: number; y: number; w: number; h: number }>({ x: 0, y: 0, w: 1280, h: 800 });
   // smoothed view centre (canvas pans smoothly whenever the visible hole moves)
@@ -129,7 +133,7 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
     starsRef.current = stars;
   }, []);
 
-  const applyList = useCallback((incoming: Sandbox[]) => {
+  const applyList = useCallback((incoming: Sandbox[]): Sandbox[] => {
     const nodes = nodesRef.current;
     const now = performance.now();
     const ids = new Set(incoming.map((s) => s.id));
@@ -152,14 +156,21 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
     for (const n of nodes.values()) {
       if (!ids.has(n.id) && n.exitAt === null) n.exitAt = now;
     }
+    return fresh;
   }, []);
 
   const load = useCallback(async () => {
     try {
       const l = await api<Sandbox[]>('/sandboxes');
-      applyList(l);
+      const fresh = applyList(l);
       setList(l);
       firstLoadRef.current = false;
+      if (fresh.length) {
+        // newest first; keep only the latest AUTO_MAX pending auto-opens
+        const q = autoQueueRef.current;
+        for (const sb of fresh) if (!q.some((x) => x.id === sb.id)) q.push(sb);
+        if (q.length > AUTO_MAX) q.splice(AUTO_MAX);
+      }
     } catch {
       /* transient poll errors are ignored; next tick retries */
     }
@@ -510,7 +521,7 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const openNodeAt = (clientX: number, clientY: number) => {
+    const openNodeAt = async (clientX: number, clientY: number) => {
       const rect = canvas.getBoundingClientRect();
       const mx = clientX - rect.left;
       const my = clientY - rect.top;
@@ -537,9 +548,20 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
       }
       if (!hit) return;
       const sb = hit.sb;
+      if (winsRef.current.some((w) => w.sbId === sb.id)) return;
+      // 默认打开：有桌面（Xvfb + x11vnc + websockify 在运行）就开桌面，否则开终端
+      let tab: 'term' | 'vnc' = 'term';
+      if (sb.state === 'running') {
+        try {
+          const st = await api<{ desktopRunning?: boolean }>(`/sandboxes/${sb.id}/desktop`);
+          if (st.desktopRunning) tab = 'vnc';
+        } catch {
+          /* fall back to terminal */
+        }
+      }
       setWins((cur) => {
         if (cur.some((w) => w.sbId === sb.id)) return cur;
-        return [...cur, { wid: ++widRef.current, sbId: sb.id, name: sb.name, tab: 'term' }];
+        return [...cur, { wid: ++widRef.current, sbId: sb.id, name: sb.name, tab }];
       });
     };
 
@@ -578,7 +600,7 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
       dragRef.current = null;
       if (!d) return;
       if (!d.moved && performance.now() - d.t < 450) {
-        openNodeAt(e.clientX, e.clientY);
+        void openNodeAt(e.clientX, e.clientY);
       }
     };
     const onLeave = () => {
@@ -627,6 +649,40 @@ export default function CanvasView(props: { agents: AgentItem[]; toast: ToastFn;
   const fitAll = () => {
     autoFitRef.current = true;
   };
+
+  // ---------- auto-open windows for newly created sandboxes ----------
+  useEffect(() => {
+    const tm = window.setInterval(async () => {
+      if (autoBusyRef.current) return;
+      const q = autoQueueRef.current;
+      if (!q.length) return;
+      const sb = q.shift()!;
+      if (winsRef.current.some((w) => w.sbId === sb.id)) return;
+      autoBusyRef.current = true;
+      // 默认打开：桌面在运行就开桌面，否则开终端
+      let tab: 'term' | 'vnc' = 'term';
+      if (sb.state === 'running') {
+        try {
+          const st = await api<{ desktopRunning?: boolean }>(`/sandboxes/${sb.id}/desktop`);
+          if (st.desktopRunning) tab = 'vnc';
+        } catch {
+          /* fall back to terminal */
+        }
+      }
+      autoBusyRef.current = false;
+      setWins((cur) => {
+        if (cur.some((w) => w.sbId === sb.id)) return cur;
+        let next: CanvasWinState[] = [...cur, { wid: ++widRef.current, sbId: sb.id, name: sb.name, tab, auto: true }];
+        const autos = next.filter((w) => w.auto);
+        if (autos.length > AUTO_MAX) {
+          const drop = new Set(autos.slice(0, autos.length - AUTO_MAX).map((w) => w.wid));
+          next = next.filter((w) => !drop.has(w.wid));
+        }
+        return next;
+      });
+    }, 420);
+    return () => window.clearInterval(tm);
+  }, []);
 
   // ---------- batch create (fork chunks of 100) ----------
   const runBatch = async () => {

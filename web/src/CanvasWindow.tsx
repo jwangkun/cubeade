@@ -10,6 +10,8 @@ export interface CanvasWinState {
   sbId: string;
   name: string;
   tab: 'term' | 'vnc';
+  /** auto-opened because a sandbox was created / discovered (kept capped, rotated out by newer ones) */
+  auto?: boolean;
 }
 
 export interface TileRect {
@@ -24,6 +26,7 @@ interface DesktopStatus {
   desktopPort: number;
   host: string;
   url: string;
+  desktopRunning?: boolean;
 }
 
 function stateColor(state: string): string {
@@ -85,7 +88,8 @@ function VncPane({ sandbox, toast }: { sandbox: Sandbox; toast: ToastFn }) {
     }
   };
 
-  if (running && url && !down) {
+  const desktopUp = !!st?.desktopRunning;
+  if (running && url && desktopUp && !down) {
     return (
       <div className="cv-vnc">
         <iframe key={`${url}-${nonce}`} src={url} className="desktop-frame" allow="clipboard-read; clipboard-write" title={t('沙箱桌面', 'Sandbox desktop')} />

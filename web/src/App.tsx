@@ -331,7 +331,7 @@ export default function App() {
               <IconGear size={19} />
               {navLabel('设置', 'Settings')}
             </button>
-            <div className="side-foot">v0.2.4</div>
+            <div className="side-foot">v0.2.5</div>
           </aside>
           <div className="column">
           <div className="topbar-row drag-region">
