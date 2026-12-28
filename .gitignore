@@ -1,0 +1,20 @@
+# dependencies / build artifacts / runtime caches
+node_modules/
+dist/
+src-tauri/app/
+src-tauri/target/
+src-tauri/gen/
+
+# local state, credentials, logs (never commit)
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
+
+# editor / OS
+.idea/
+.vscode/
+*.swp
+*.swo

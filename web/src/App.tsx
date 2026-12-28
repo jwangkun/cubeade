@@ -1,0 +1,504 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, jsonInit, ago, getStoredKey, setStoredKey, type AgentItem, type Config, type Sandbox, type TemplateItem } from './api';
+import Workspace from './Workspace';
+import GlobalView from './GlobalView';
+import Intelligence from './Intelligence';
+import CreateModal from './CreateModal';
+import SettingsModal from './SettingsModal';
+import { IconGear, IconPause, IconPlay, IconEllipsis, IconChevronLeft, IconTerminal, IconChevronRight, IconCheck, IconExternal, IconCopy, IconGrid, IconFolder, IconActivity, IconCamera, IconNetwork, IconCli, IconTrash2, IconPlay as IconFork } from './ui';
+
+export type ToastFn = (msg: string, kind?: 'ok' | 'err') => void;
+type WorkspaceTab = 'computer' | 'details' | 'metrics' | 'ports' | 'filesystem' | 'integrations' | 'settings';
+
+const TAB_ALIASES: Record<string, WorkspaceTab> = {
+  desktop: 'computer',
+  terminal: 'computer',
+  details: 'details',
+  snapshots: 'details',
+  metrics: 'metrics',
+  ports: 'ports',
+  files: 'filesystem',
+  filesystem: 'filesystem',
+  integrations: 'integrations',
+  settings: 'settings',
+};
+
+const STATE_TEXT: Record<string, string> = {
+  running: 'Running',
+  paused: 'Paused',
+  creating: 'Creating…',
+  stopped: 'Stopped',
+  error: 'Error',
+};
+
+const ADES = [
+  { id: 'none', label: 'No ADE', badge: '▸_', agent: 'shell' },
+  { id: 'claude', label: 'Claude Code', badge: 'CC', agent: 'claude' },
+  { id: 'codex', label: 'Codex', badge: 'CX', agent: 'codex' },
+  { id: 'shell', label: 'Terminal', badge: '>_', agent: 'shell' },
+];
+
+const SLEEP_OPTIONS: { minutes: number; label: string }[] = [
+  { minutes: 10, label: 'After 10 min' },
+  { minutes: 30, label: 'After 30 min' },
+  { minutes: 60, label: 'After 1 hour' },
+  { minutes: 120, label: 'After 2 hours' },
+  { minutes: 0, label: 'Never' },
+];
+
+const SIZE_OPTIONS = [
+  { vcpus: 2, memMiB: 4096, label: '2 vCPU / 4 GB' },
+  { vcpus: 4, memMiB: 8192, label: '4 vCPU / 8 GB' },
+  { vcpus: 8, memMiB: 16384, label: '8 vCPU / 16 GB' },
+];
+
+function sleepLabel(min: number): string {
+  if (min === 0) return 'Never';
+  if (min < 60) return `After ${min} min`;
+  return `After ${min / 60} hour${min === 60 ? '' : 's'}`;
+}
+
+function sizeLabel(s: Sandbox): string {
+  const v = s.vcpus ? `${s.vcpus} vCPU` : '2 vCPU';
+  const m = s.memMiB ? `${(s.memMiB / 1024).toFixed(s.memMiB % 1024 === 0 ? 0 : 1)} GB` : '2 GB';
+  return `${v} / ${m}`;
+}
+
+export default function App() {
+  const [sandboxes, setSandboxes] = useState<Sandbox[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [initialTab, setInitialTab] = useState<WorkspaceTab>('computer');
+  const [initialAgent, setInitialAgent] = useState<string>('shell');
+  const [health, setHealth] = useState<any>(null);
+  const [config, setConfig] = useState<Config | null>(null);
+  const [templates, setTemplates] = useState<TemplateItem[]>([]);
+  const [agents, setAgents] = useState<AgentItem[]>([]);
+  const [showCreate, setShowCreate] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [globalView, setGlobalView] = useState<'sandboxes' | 'snapshots' | 'intelligence' | 'templates' | 'usage' | 'volumes'>('sandboxes');
+  const [unlocked, setUnlocked] = useState(false);
+  const [unlockKey, setUnlockKey] = useState('');
+  const [search, setSearch] = useState('');
+  const [stateFilter, setStateFilter] = useState<'all' | 'running' | 'paused'>('all');
+  const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'err'; id: number } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [ade, setAde] = useState<string>(() => {
+    try {
+      return localStorage.getItem('cubeade.ade') || 'none';
+    } catch {
+      return 'none';
+    }
+  });
+  const [adeMenu, setAdeMenu] = useState(false);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [submenu, setSubmenu] = useState<'resize' | 'sleep' | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [agentPromptId, setAgentPromptId] = useState<string | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  const inited = useRef(false);
+
+  const adeDef = ADES.find((a) => a.id === ade) || ADES[0];
+
+  useEffect(() => {
+    const onUnauthorized = () => setUnlocked(true);
+    window.addEventListener('cubeade:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('cubeade:unauthorized', onUnauthorized);
+  }, []);
+
+  const showToast: ToastFn = useCallback((msg, kind = 'ok') => {
+    setToast({ msg, kind, id: Date.now() });
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const list = await api<Sandbox[]>('/sandboxes');
+      setSandboxes(list);
+      setLoadError(null);
+      setSelectedId((cur) => {
+        if (!cur) return cur;
+        if (list.some((s) => s.id === cur)) return cur;
+        return list.some((s) => s.name === cur) ? list.find((s) => s.name === cur)!.id : cur;
+      });
+    } catch (e: any) {
+      setLoadError(e?.message ?? String(e));
+    }
+  }, []);
+
+  const refreshMeta = useCallback(async () => {
+    try {
+      const [h, cfg, tpl, ag] = await Promise.all([
+        api('/health'),
+        api<Config>('/config'),
+        api<TemplateItem[]>('/templates').catch(() => []),
+        api<AgentItem[]>('/agents').catch(() => []),
+      ]);
+      setHealth(h);
+      setConfig(cfg);
+      setTemplates(tpl);
+      if (ag.length) setAgents(ag);
+    } catch (e: any) {
+      setLoadError(e?.message ?? String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!inited.current) {
+      inited.current = true;
+      const params = new URLSearchParams(location.search);
+      const sb = params.get('sandbox');
+      const tab = params.get('tab');
+      const ag = params.get('agent');
+      if (sb) setSelectedId(sb);
+      if (tab && TAB_ALIASES[tab]) {
+        setInitialTab(TAB_ALIASES[tab]);
+        if (ag) setInitialAgent(ag);
+      }
+    }
+    void refresh();
+    void refreshMeta();
+    const t = window.setInterval(() => void refresh(), 3000);
+    return () => window.clearInterval(t);
+  }, [refresh, refreshMeta]);
+
+  const selected = sandboxes.find((s) => s.id === selectedId) || null;
+
+  useEffect(() => {
+    if (selectedId && sandboxes.length && !sandboxes.some((s) => s.id === selectedId)) {
+      const byName = sandboxes.find((s) => s.name === selectedId);
+      if (byName) setSelectedId(byName.id);
+      else {
+        setSelectedId(null);
+      }
+    }
+  }, [sandboxes, selectedId]);
+
+  const pickAde = (id: string) => {
+    setAde(id);
+    setAdeMenu(false);
+    try {
+      localStorage.setItem('cubeade.ade', id);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const patch = async (s: Sandbox, body: Record<string, unknown>, okMsg?: string) => {
+    try {
+      await api(`/sandboxes/${s.id}`, jsonInit('PATCH', body));
+      if (okMsg) showToast(okMsg);
+      void refresh();
+    } catch (e: any) {
+      showToast(e?.message ?? String(e), 'err');
+    }
+  };
+
+  const quickAction = async (s: Sandbox) => {
+    try {
+      if (s.state === 'running') {
+        await api(`/sandboxes/${s.id}/pause`, { method: 'POST' });
+        showToast(`已暂停 ${s.name}`);
+      } else {
+        await api(`/sandboxes/${s.id}/resume`, { method: 'POST' });
+        showToast(`已恢复 ${s.name}`);
+      }
+      void refresh();
+    } catch (err: any) {
+      showToast(err?.message ?? String(err), 'err');
+    }
+  };
+
+  const openTerminal = async (s: Sandbox) => {
+    setMenuId(null);
+    try {
+      await api(`/sandboxes/${s.id}/open-terminal`, jsonInit('POST', { agent: adeDef.agent }));
+      showToast('已在本机终端打开 ' + s.name);
+    } catch (e: any) {
+      // non-macOS or terminal launch failed — fall back to the in-app web terminal
+      showToast(e?.message ?? '无法打开本机终端，已切换到网页终端', 'err');
+      setSelectedId(s.id);
+      setInitialTab('computer');
+      setInitialAgent(adeDef.agent);
+    }
+  };
+
+  const copyCli = async (s: Sandbox) => {
+    try {
+      const cmd = `cubeade ssh ${s.name}`;
+      await navigator.clipboard.writeText(cmd);
+      setCopiedId(s.id);
+      showToast('已复制命令：' + cmd + '  （粘贴到你本机终端即可进入沙箱）');
+      setTimeout(() => setCopiedId(null), 1500);
+      setMenuId(null);
+    } catch {
+      showToast('复制失败', 'err');
+    }
+  };
+
+  const copyAgentPrompt = async (s: Sandbox) => {
+    try {
+      const r = await api<{ prompt: string }>(`/sandboxes/${s.id}/agent-prompt`);
+      await navigator.clipboard.writeText(r.prompt);
+      setAgentPromptId(s.id);
+      showToast('已复制 Agent 接入提示词，粘贴给你的 Agent 即可使用这个沙箱');
+      setTimeout(() => setAgentPromptId(null), 1500);
+      setMenuId(null);
+    } catch (e: any) {
+      showToast(e?.message ?? '复制失败', 'err');
+    }
+  };
+
+  const forkSandbox = async (s: Sandbox) => {
+    setMenuId(null);
+    const raw = prompt(`从「${s.name}」当前状态复制几个新沙箱？（1~100）`, '1');
+    if (raw === null) return;
+    const count = Number(raw);
+    if (!Number.isInteger(count) || count < 1 || count > 100) return showToast('数量必须是 1~100 的整数', 'err');
+    try {
+      const r = await api<{ sandboxId: string; error?: string }[]>(`/sandboxes/${s.id}/fork`, jsonInit('POST', { count }));
+      const ok = r.filter((x) => x.sandboxId).length;
+      showToast(ok ? `已复制 ${ok}/${r.length} 个沙箱` : '复制失败：' + (r[0]?.error || '未知错误'), ok ? 'ok' : 'err');
+      void refresh();
+    } catch (e: any) {
+      showToast(e?.message ?? String(e), 'err');
+    }
+  };
+
+  const deleteSandbox = async (s: Sandbox) => {
+    setMenuId(null);
+    if (!confirm(`Delete sandbox “${s.name}”? Everything inside will be lost.`)) return;
+    try {
+      await api(`/sandboxes/${s.id}`, { method: 'DELETE' });
+      showToast(`已删除 ${s.name}`);
+      void refresh();
+    } catch (e: any) {
+      showToast(e?.message ?? String(e), 'err');
+    }
+  };
+
+  const connected = health?.cube?.ok === true;
+  const isMock = health?.provider === 'mock';
+
+  return (
+    <div className="app">
+      {selected ? (
+        <Workspace
+          key={selected.id}
+          sandbox={selected}
+          agents={agents}
+          initialTab={initialTab}
+          initialAgent={initialAgent}
+          onBack={() => setSelectedId(null)}
+          onChanged={refresh}
+          toast={showToast}
+        />
+      ) : (
+        <div className="shell-layout">
+          <aside className="side-menu drag-region" aria-label="Navigation">
+            <div className="nav-logo" title="CubeADE">
+              <img src="/logo.png" alt="CubeADE" width="28" height="28" />
+            </div>
+            <button className={`nav-btn ${globalView === 'sandboxes' ? 'active' : ''}`} title="沙箱 / Machines" onClick={() => setGlobalView('sandboxes')}>
+              <IconGrid size={19} />
+            </button>
+            <button className={`nav-btn ${globalView === 'snapshots' ? 'active' : ''}`} title="Snapshots" onClick={() => setGlobalView('snapshots')}>
+              <IconCamera size={19} />
+            </button>
+            <button className={`nav-btn ${globalView === 'templates' ? 'active' : ''}`} title="Templates" onClick={() => setGlobalView('templates')}>
+              <IconFolder size={19} />
+            </button>
+            <button className={`nav-btn ${globalView === 'volumes' ? 'active' : ''}`} title="Volumes" onClick={() => setGlobalView('volumes')}>
+              <IconNetwork size={19} />
+            </button>
+            <button className={`nav-btn ${globalView === 'usage' ? 'active' : ''}`} title="Usage" onClick={() => setGlobalView('usage')}>
+              <IconActivity size={19} />
+            </button>
+            <button className="nav-btn" title="Ports" onClick={() => { setInitialTab('ports'); setSelectedId(sandboxes[0]?.id || null); }} disabled={!sandboxes.length}>
+              <IconGrid size={19} />
+            </button>
+            <div className="spacer" />
+            <button className={`nav-btn ${globalView === 'intelligence' ? 'active' : ''}`} title="智能（Agent 接入与提示词）" onClick={() => setGlobalView('intelligence')}>
+              <IconCli size={19} />
+            </button>
+            <button className="nav-btn" title="Connection settings" onClick={() => setShowSettings(true)}>
+              <IconGear size={19} />
+            </button>
+            <div className="side-foot">v0.2.0</div>
+          </aside>
+          <div className="column">
+          <div className="topbar-row drag-region">
+            <div className="console-brand">
+              <span className="brand-mark">✦</span> CubeSandbox <span className="brand-sep">/</span> <span className="brand-sub">控制台</span>
+            </div>
+          </div>
+
+          {globalView === 'intelligence' ? (
+            <Intelligence toast={showToast} />
+          ) : globalView !== 'sandboxes' ? (
+            <GlobalView
+              view={globalView}
+              sandboxes={sandboxes.filter((s) => !search || s.name.toLowerCase().includes(search.toLowerCase()) || s.id.includes(search))}
+              templates={templates}
+              onOpenSandbox={(id) => { setInitialTab('computer'); setSelectedId(id); }}
+              onRefresh={refresh}
+              toast={showToast}
+            />
+          ) : (
+          <>
+          <div className="home-title-row">
+            <div className="home-title">
+              <h1>沙箱</h1>
+            </div>
+            <button className="btn primary" onClick={() => setShowCreate(true)} disabled={!config}>
+              + 新建沙箱
+            </button>
+          </div>
+          <p className="muted" style={{ margin: '-10px 0 18px', fontSize: 13 }}>所有运行中微虚拟机的实时视图，无需离开键盘即可管理生命周期。</p>
+
+          {loadError && (
+            <div className="banner err" style={{ marginBottom: 12 }}>
+              无法连接本地守护进程：{loadError}。请先运行 <code>cubeade serve</code>。
+            </div>
+          )}
+
+          <div className="table-toolbar">
+            <div className="table-search">
+              <span>⌕</span>
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="按 ID、模板、客户端筛选..." />
+            </div>
+            <div className="table-filters">
+              <button className={stateFilter === 'all' ? 'active' : ''} onClick={() => setStateFilter('all')}>全部 <b>{sandboxes.length}</b></button>
+              <button className={stateFilter === 'running' ? 'active' : ''} onClick={() => setStateFilter('running')}>运行中 <b>{sandboxes.filter((x) => x.state === 'running').length}</b></button>
+              <button className={stateFilter === 'paused' ? 'active' : ''} onClick={() => setStateFilter('paused')}>已暂停 <b>{sandboxes.filter((x) => x.state === 'paused' || x.state === 'stopped').length}</b></button>
+            </div>
+          </div>
+
+          <div className="sb-table" onClick={() => setMenuId(null)}>
+            <div className="sb-thead">
+              <span>状态</span><span>沙箱 ID</span><span>模板</span><span>CPU</span><span>内存</span><span>节点</span><span>启动时间</span><span>操作</span>
+            </div>
+            {sandboxes
+              .filter((s) => (stateFilter === 'all' || (stateFilter === 'running' ? s.state === 'running' : s.state !== 'running')) &&
+                (!search || s.name.toLowerCase().includes(search.toLowerCase()) || s.id.includes(search) || (s.template || '').includes(search)))
+              .map((s) => (
+                <div key={s.id} className={`sb-trow ${menuId === s.id ? 'menu-open' : ''}`} onClick={() => { if (!menuId) setSelectedId(s.id); }}>
+                  <span><span className={`state-pill ${s.state}`}>{STATE_TEXT[s.state] ?? s.state}</span></span>
+                  <span className="mono" style={{ fontWeight: 600, cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); setSelectedId(s.id); }}>{s.id.slice(0, 8)}…{s.id.slice(-4)}</span>
+                  <span className="mono muted" title={s.template}>{(s.template || 'default').replace(/^tpl-/, 'tpl-').slice(0, 28)}</span>
+                  <span>{s.vcpus || 2}C</span>
+                  <span>{s.memMiB ? `${(s.memMiB / 1024).toFixed(1)} GiB` : '2.0 GiB'}</span>
+                  <span className="mono muted">{config?.proxyNodeIp || 'local'}</span>
+                  <span className="muted">{ago(s.createdAt)}</span>
+                  <span className="sb-row-ops" onClick={(e) => e.stopPropagation()}>
+                    <button className="icon-btn" title={s.state === 'running' ? 'Pause' : 'Resume'} onClick={() => void quickAction(s)}>
+                      {s.state === 'running' ? <IconPause size={15} /> : <IconPlay size={15} />}
+                    </button>
+                    <div className="menu-anchor">
+                      <button className="icon-btn" title="More" onClick={() => { setMenuId((cur) => (cur === s.id ? null : s.id)); setSubmenu(null); }}>
+                        <IconEllipsis size={17} />
+                      </button>
+                      {menuId === s.id && (
+                        <div className="menu card-menu" onClick={(e) => e.stopPropagation()}>
+                          {submenu === null && (
+                            <>
+                              <button className="menu-row" onClick={() => { setMenuId(null); void quickAction(s); }}>{s.state === 'running' ? 'Pause now' : 'Resume'}</button>
+                              <button className="menu-row" onClick={() => setSubmenu('sleep')}><span style={{ flex: 1 }}>Auto sleep</span><span className="menu-val">{sleepLabel(s.autoSuspendMinutes)}</span><IconChevronRight size={14} /></button>
+                              <div className="menu-sep" />
+                              <button className="menu-row" onClick={() => void copyCli(s)}><IconTerminal size={15} /><span style={{ flex: 1 }}>{copiedId === s.id ? 'Copied' : 'Copy SSH command'}</span></button>
+                              <button className="menu-row" onClick={() => openTerminal(s)} disabled={s.state !== 'running'}><span style={{ flex: 1 }}>Open in Terminal</span></button>
+                              <button className="menu-row" onClick={() => void copyAgentPrompt(s)}><IconCopy size={15} /><span style={{ flex: 1 }}>{agentPromptId === s.id ? 'Copied' : 'Copy Agent prompt'}</span></button>
+                              <button className="menu-row" onClick={() => void forkSandbox(s)} disabled={s.state !== 'running'}><IconFork size={15} /><span style={{ flex: 1 }}>Fork / clone sandbox…</span></button>
+                              <div className="menu-sep" />
+                              <button className="menu-row danger" onClick={() => void deleteSandbox(s)}>Delete sandbox</button>
+                            </>
+                          )}
+                          {submenu === 'sleep' && (
+                            <>
+                              <button className="menu-row menu-back" onClick={() => setSubmenu(null)}><IconChevronLeft size={15} /><span style={{ flex: 1 }}>Auto sleep</span></button>
+                              <div className="menu-sep" />
+                              {SLEEP_OPTIONS.map((o) => (
+                                <button key={o.minutes} className="menu-row" onClick={() => { setSubmenu(null); setMenuId(null); void patch(s, { autoSuspendMinutes: o.minutes }, `已设置空闲 ${o.label}`); }}>
+                                  <span style={{ flex: 1 }}>{o.label}</span>{s.autoSuspendMinutes === o.minutes && <IconCheck size={15} />}
+                                </button>
+                              ))}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <button className="icon-btn danger" title="Delete sandbox" onClick={() => void deleteSandbox(s)}>
+                      <IconTrash2 size={15} />
+                    </button>
+                  </span>
+                </div>
+              ))}
+          </div>
+
+          </>
+          )}
+
+          <div className="home-foot">
+            <span className="home-foot-status">
+              <span className={`dot ${isMock ? 'creating' : connected ? 'running' : 'error'}`} />
+              {isMock ? 'Offline demo (mock)' : connected ? `Connected · ${(config?.apiUrl ?? '').replace(/^https?:\/\//, '')}` : 'CubeAPI unreachable'}
+            </span>
+            <span className="home-foot-actions">
+              <button className="icon-btn" title="Open in browser" onClick={() => window.open(window.location.origin, '_blank')}>
+                <IconExternal size={16} />
+              </button>
+            </span>
+          </div>
+          </div>
+        </div>
+      )}
+
+      {showCreate && config && (
+        <CreateModal
+          config={config}
+          templates={templates}
+          onClose={() => setShowCreate(false)}
+          onCreated={(rec) => {
+            setShowCreate(false);
+            void refresh();
+            setSelectedId(rec.id);
+            showToast(`Sandbox ${rec.name} created`);
+          }}
+        />
+      )}
+      {unlocked && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <div className="modal-head"><h2>需要访问授权</h2></div>
+            <div className="modal-body">
+              <p className="hint">当前已启用 API Key 保护，请输入有效的 CubeADE Key（在「智能」页创建）。</p>
+              <input className="input mono" value={unlockKey} onChange={(e) => setUnlockKey(e.target.value)} placeholder="cba_…" />
+            </div>
+            <div className="modal-foot">
+              <button className="btn small" onClick={() => setUnlocked(false)}>取消</button>
+              <button className="btn small primary" onClick={() => { setStoredKey(unlockKey.trim()); setUnlocked(false); setUnlockKey(''); void refresh(); }}>解锁</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSettings && config && (
+        <SettingsModal
+          config={config}
+          health={health}
+          onClose={() => setShowSettings(false)}
+          onSaved={() => {
+            void refreshMeta();
+            void refresh();
+          }}
+          toast={showToast}
+        />
+      )}
+      {toast && (
+        <div key={toast.id} className={`toast ${toast.kind}`}>
+          {toast.msg}
+        </div>
+      )}
+    </div>
+  );
+}
